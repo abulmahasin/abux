@@ -19,6 +19,8 @@ const { startLocalSsh } = require('./helpers/localssh');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'abux-feat-'));
 const fakeCrypto = { isAvailable: () => true, encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() };
 let passed = 0;
+const LINUX = process.platform === 'linux'; // tes berbasis server memakai sh/find GNU; di OS lain hanya tes murni yang jalan
+const testL = (name, fn) => (LINUX ? test(name, fn) : (console.log('  skip ' + name + ' (butuh Linux)'), Promise.resolve()));
 async function test(name, fn) {
   try { await fn(); passed++; console.log('  ok  ' + name); } catch (e) { console.error('FAIL  ' + name + '\n      ' + (e.stack || e)); process.exitCode = 1; }
 }
@@ -86,9 +88,9 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
   write(path.join(loc, '.git/HEAD'), 'ref', 1700000300);
   write(path.join(loc, '.env'), 'SECRET=1', 1700000300);
   write(path.join(loc, 'debug.log'), 'log', 1700000300);
-  fs.symlinkSync('/etc/hostname', path.join(loc, 'link'));
+  try { fs.symlinkSync(__filename, path.join(loc, 'link')); } catch (_) { /* Windows tanpa izin symlink */ }
 
-  await test('sync up: pratinjau lalu jalan; pengecualian & symlink tidak ikut; mtime sama', async () => {
+  await testL('sync up: pratinjau lalu jalan; pengecualian & symlink tidak ikut; mtime sama', async () => {
     const pl = await syncer.plan('S', { localRoot: loc, remoteRoot: rem, mode: 'up' });
     assert.strictEqual(pl.remoteExists, false); assert.strictEqual(pl.via, 'find');
     assert.deepStrictEqual(pl.actions.map((a) => a.path), ['index.php', 'src/a b/ünï.txt', 'src/deep/er/file.js']);
@@ -102,7 +104,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.deepStrictEqual(fs.readdirSync(path.join(rem, 'src/deep/er')), ['file.js'], 'tidak ada sisa berkas sementara');
   });
 
-  await test('sync: sinkron kedua idempoten; rencana hanya dipakai sekali', async () => {
+  await testL('sync: sinkron kedua idempoten; rencana hanya dipakai sekali', async () => {
     const pl = await syncer.plan('S', { localRoot: loc, remoteRoot: rem, mode: 'up' });
     assert.strictEqual(pl.actions.length, 0); assert.strictEqual(pl.stats.same, 3);
     await syncer.run('S', { planId: pl.planId, jobId: 'j2' });
@@ -110,7 +112,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     await rejects(() => syncer.run('S', { planId: 'tidak-ada', jobId: 'j4' }), /kedaluwarsa/);
   });
 
-  await test('sync up: ubah + tambah + hapus (hanya bila diminta) di server', async () => {
+  await testL('sync up: ubah + tambah + hapus (hanya bila diminta) di server', async () => {
     write(path.join(loc, 'index.php'), '<?php echo 22;', 1700000500);
     write(path.join(loc, 'baru.txt'), 'baru', 1700000600);
     write(path.join(rem, 'sampah.txt'), 'extra', 1700000000);
@@ -125,7 +127,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.strictEqual(r.deletedRemote, 1); assert.ok(!fs.existsSync(path.join(rem, 'sampah.txt')));
   });
 
-  await test('sync down & dua arah', async () => {
+  await testL('sync down & dua arah', async () => {
     const dl = path.join(tmp, 'download'); fs.mkdirSync(dl);
     let pl = await syncer.plan('S', { localRoot: dl, remoteRoot: rem, mode: 'down' });
     assert.strictEqual(pl.stats.download, 4);
@@ -147,7 +149,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.ok(fs.existsSync(path.join(rem, 'hanya-lokal.txt')) && fs.existsSync(path.join(dl, 'hanya-server.txt')));
   });
 
-  await test('sync: pengaman (root luas, folder kosong, path buruk, rencana dimanipulasi)', async () => {
+  await testL('sync: pengaman (root luas, folder kosong, path buruk, rencana dimanipulasi)', async () => {
     await rejects(() => syncer.plan('S', { localRoot: loc, remoteRoot: '/var', mode: 'up' }), /terlalu luas/);
     await rejects(() => syncer.plan('S', { localRoot: loc, remoteRoot: 'relatif', mode: 'up' }), /absolut/);
     await rejects(() => syncer.plan('S', { localRoot: loc, remoteRoot: '/a/../etc', mode: 'up' }), /absolut/);
@@ -159,7 +161,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     await rejects(() => sync.applyPlan({ ssh: mgr, sessionId: 'S', localRoot: loc, remoteRoot: rem, actions: [{ op: 'delete-remote', path: '../../etc/passwd' }] }), /tidak aman/);
   });
 
-  await test('sync: pembatalan menghentikan sebelum penghapusan; daftar via SFTP (cadangan tanpa find -printf)', async () => {
+  await testL('sync: pembatalan menghentikan sebelum penghapusan; daftar via SFTP (cadangan tanpa find -printf)', async () => {
     const dl = path.join(tmp, 'cancel'); fs.mkdirSync(dl);
     const actions = [{ op: 'upload', path: 'index.php' }, { op: 'delete-remote', path: 'baru.txt' }];
     const res = await sync.applyPlan({ ssh: mgr, sessionId: 'S', localRoot: loc, remoteRoot: path.join(tmp, 'remote', 'cancel'), actions, isCanceled: () => true });
@@ -211,7 +213,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
   write(path.join(envDir, '.env.example'), 'APP_NAME=\nDB_PASSWORD=\nNEW_KEY=\n');
   write(path.join(envDir, 'node_modules/x/.env'), 'JANGAN=1');
 
-  await test('env: cari, baca (izin, kunci hilang vs .env.example)', async () => {
+  await testL('env: cari, baca (izin, kunci hilang vs .env.example)', async () => {
     const list = await envman.find('S', path.join(tmp, 'www'));
     assert.ok(list.includes(envFile) && list.includes(path.join(envDir, '.env.example')) && !list.some((f) => f.includes('node_modules')), JSON.stringify(list));
     const r = await envman.read('S', envFile);
@@ -219,7 +221,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     await rejects(() => envman.read('S', 'relatif/.env'), /absolut/); await rejects(() => envman.read('S', '/a/../etc/passwd'), /absolut/);
   });
 
-  await test('env: simpan membuat cadangan 600, deteksi konflik, timpa disengaja', async () => {
+  await testL('env: simpan membuat cadangan 600, deteksi konflik, timpa disengaja', async () => {
     const r0 = await envman.read('S', envFile);
     const r1 = await envman.save('S', envFile, 'APP_NAME=Abux2\nDB_PASSWORD=rahasia\nNEW_KEY=1\n', { expectedMtime: r0.mtime });
     assert.ok(/^\.env\.abux-bak-\d{8}-\d{6}$/.test(r1.backup), r1.backup);
@@ -236,7 +238,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.ok((await envman.backups('S', envFile)).some((b) => envman && read(b.path) === 'APP_NAME=Orang Lain\n'), 'versi orang lain tetap tersimpan sebagai cadangan');
   });
 
-  await test('env: berkas baru izin 600, cadangan dipangkas 10, baca/hapus cadangan terjaga', async () => {
+  await testL('env: berkas baru izin 600, cadangan dipangkas 10, baca/hapus cadangan terjaga', async () => {
     const nf = path.join(envDir, 'baru', '.env');
     fs.mkdirSync(path.dirname(nf), { recursive: true });
     await rejects(() => envman.save('S', nf, 'A=1\n'), /tidak ada lagi/);
@@ -257,7 +259,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     await envman.removeBackup('S', nf, b.path); assert.ok(!fs.existsSync(b.path));
   });
 
-  await test('env: perintah setelah simpan berjalan di folder berkas; input berbahaya ditolak', async () => {
+  await testL('env: perintah setelah simpan berjalan di folder berkas; input berbahaya ditolak', async () => {
     const r = await envman.runAfter('S', envFile, 'pwd && echo selesai');
     assert.strictEqual(r.code, 0); assert.ok(r.output.includes(envDir) && r.output.includes('selesai'));
     assert.strictEqual((await envman.runAfter('S', envFile, 'exit 3')).code, 3);
@@ -287,8 +289,8 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
 
   // repo git lokal sebagai sumber
   const repoDir = path.join(tmp, 'origin'); fs.mkdirSync(repoDir);
-  sh('git init -q -b main && git config user.email t@t && git config user.name t', repoDir);
-  const commit = (msg, file, content) => { write(path.join(repoDir, file), content); sh(`git add -A && git commit -q -m ${JSON.stringify(msg)}`, repoDir); };
+  if (LINUX) sh('git init -q -b main && git config user.email t@t && git config user.name t', repoDir);
+  const commit = (msg, file, content) => { if (!LINUX) return; write(path.join(repoDir, file), content); sh(`git add -A && git commit -q -m ${JSON.stringify(msg)}`, repoDir); };
   commit('v1', 'app.txt', 'versi 1'); commit('tambah storage', 'storage/seed.txt', 'seed');
   const relBase = path.join(tmp, 'deploy', 'app');
   const relEvents = [];
@@ -298,7 +300,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
   const current = () => fs.readlinkSync(path.join(relBase, 'current'));
   const names = () => fs.readdirSync(path.join(relBase, 'releases')).sort();
 
-  await test('rilis: deploy butuh struktur; setelah disiapkan, deploy membuat rilis + shared + symlink', async () => {
+  await testL('rilis: deploy butuh struktur; setelah disiapkan, deploy membuat rilis + shared + symlink', async () => {
     await rejects(() => relMgr.deploy('S', cfg()), /Siapkan struktur/);
     await relMgr.setup('S', cfg());
     write(path.join(relBase, 'shared', '.env'), 'APP=prod\n');
@@ -312,7 +314,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     const info = await relMgr.info('S', cfg()); assert.strictEqual(info.releases.length, 1); assert.ok(info.releases[0].isCurrent); assert.ok(info.releases[0].rev);
   });
 
-  await test('rilis: deploy ke-2 dan ke-3, pemangkasan simpan N, rilis aktif aman', async () => {
+  await testL('rilis: deploy ke-2 dan ke-3, pemangkasan simpan N, rilis aktif aman', async () => {
     const first = path.basename(current());
     commit('v2', 'app.txt', 'versi 2');
     let end = await waitEnd((await relMgr.deploy('S', cfg())).id); assert.strictEqual(end.status, 'success');
@@ -323,7 +325,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.strictEqual(read(path.join(relBase, 'current', 'built.txt')).trim(), 'build versi 3');
   });
 
-  await test('rilis: rollback instan ke rilis lama; tolak yang aktif / tidak ada / nama jahat', async () => {
+  await testL('rilis: rollback instan ke rilis lama; tolak yang aktif / tidak ada / nama jahat', async () => {
     const info = await relMgr.info('S', cfg()); const older = info.releases.find((r) => !r.isCurrent);
     const t0 = Date.now();
     const end = await waitEnd((await relMgr.rollback('S', cfg(), older.name)).id);
@@ -335,21 +337,21 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     await rejects(() => relMgr.remove('S', cfg(), older.name), /aktif tidak boleh/);
   });
 
-  await test('rilis: build gagal -> rilis dibersihkan, rilis aktif TIDAK berubah', async () => {
+  await testL('rilis: build gagal -> rilis dibersihkan, rilis aktif TIDAK berubah', async () => {
     const before = current(); const beforeNames = names();
     const end = await waitEnd((await relMgr.deploy('S', cfg({ build: ['echo mulai', 'exit 7'] }))).id);
     assert.strictEqual(end.status, 'failed'); assert.strictEqual(current(), before); assert.deepStrictEqual(names(), beforeNames, 'folder rilis gagal dihapus');
     assert.ok(end.steps.some((s) => s.status === 'failed'));
   });
 
-  await test('rilis: perintah setelah aktif gagal -> rollback otomatis ke rilis sebelumnya', async () => {
+  await testL('rilis: perintah setelah aktif gagal -> rollback otomatis ke rilis sebelumnya', async () => {
     const before = current(); commit('v4', 'app.txt', 'versi 4');
     const end = await waitEnd((await relMgr.deploy('S', cfg({ keep: 5, post: 'test -f jangan-ada.flag' }))).id);
     assert.strictEqual(end.status, 'failed'); assert.strictEqual(end.autoRolledBack, true); assert.strictEqual(current(), before, 'kembali ke rilis sebelumnya');
     assert.ok(/mengembalikan/.test(end.note));
   });
 
-  await test('rilis: "current" yang bukan symlink ditolak; satu proses per server; hapus rilis lama', async () => {
+  await testL('rilis: "current" yang bukan symlink ditolak; satu proses per server; hapus rilis lama', async () => {
     const info = await relMgr.info('S', cfg()); const old = info.releases.find((r) => !r.isCurrent);
     await relMgr.remove('S', cfg(), old.name); assert.ok(!names().includes(old.name));
     const base2 = path.join(tmp, 'deploy2'); fs.mkdirSync(path.join(base2, 'current'), { recursive: true });
@@ -394,7 +396,7 @@ const rejects = async (fn, re) => { let err = null; try { await fn(); } catch (e
     assert.throws(() => scan.analyze('##os\nx\n'), /tidak selesai/);
   });
 
-  await test('keamanan: skrip sungguhan berjalan lewat SSH dan menghasilkan analisis valid, hanya membaca', async () => {
+  await testL('keamanan: skrip sungguhan berjalan lewat SSH dan menghasilkan analisis valid, hanya membaca', async () => {
     const sc = new scan.ScanManager({ ssh: mgr });
     const before = srv.log.length;
     const r = await sc.scan('S', { sudo: false });
