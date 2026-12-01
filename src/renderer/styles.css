@@ -372,7 +372,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .db-tabs .grow { flex: 1; }
 .db-tabbody { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 10px 12px; gap: 8px; }
 .db-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.db-bar select, .db-bar input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; outline: none; }
+.db-bar select, .srv-bar select, .db-bar input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; outline: none; }
 .db-bar input[type=text] { min-width: 180px; }
 .db-note { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
 .db-note.ok { border-color: rgba(34, 197, 94, 0.35); }
