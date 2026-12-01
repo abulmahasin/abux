@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const mysql = require('mysql2/promise');
 const { escapeId } = require('mysql2');
 const { splitStatements, classify } = require('./sql-util');
+const dump = require('./db-dump');
 
 class DbError extends Error {
   constructor(message, code, extra) {
@@ -37,6 +38,7 @@ class DbManager {
     this.ssh = ssh;
     this.emit = emit;
     this.sessions = new Map();
+    this.jobs = new Map(); // jobId -> {sid, canceled}
     this._cols = new Map(); // cache "sid|db|table" -> kolom
     if (ssh.onSessionClosed) ssh.onSessionClosed((sshId) => this._onSshClosed(sshId));
   }
@@ -407,6 +409,83 @@ class DbManager {
   }
 
   /** Ekspor hasil satu SELECT ke berkas CSV/JSON. */
+  // ---------- ekspor / impor database ----------
+  _job(s, jobId) {
+    if ([...this.jobs.values()].some((j) => j.sid === s.id)) throw new DbError('Masih ada ekspor/impor yang berjalan pada koneksi ini.', 'BUSY');
+    const job = { sid: s.id, canceled: false };
+    this.jobs.set(String(jobId), job);
+    return job;
+  }
+
+  cancelJob(jobId) {
+    const job = this.jobs.get(String(jobId));
+    if (!job) return false;
+    job.canceled = true;
+    const s = this.sessions.get(job.sid);
+    // Memutus koneksi adalah satu-satunya cara andal menghentikan kueri yang sedang berjalan.
+    if (s) this._drop(s, 'Dibatalkan oleh Anda. Sambungkan ulang untuk melanjutkan.');
+    return true;
+  }
+
+  _jobError(e, job) {
+    if (job && job.canceled) return new DbError('Dibatalkan.', 'CANCELED');
+    if (e instanceof dump.DumpError) return new DbError(e.message, e.code, e.detail ? { detail: e.detail, partial: e.partial } : undefined);
+    return this._friendly(e);
+  }
+
+  /** Ekspor seluruh database (atau sebagian tabel) ke berkas .sql / .sql.gz. Diizinkan pada koneksi hanya-baca. */
+  async dumpDatabase(id, { jobId, database, tables, includeData = true, gzip = false, filePath }) {
+    const s = this._get(id);
+    if (!database || typeof database !== 'string') throw new DbError('Pilih database yang diekspor.', 'BAD_INPUT');
+    const job = this._job(s, jobId);
+    try {
+      try { await s.conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT'); } catch (_) { /* tanpa snapshot konsisten */ }
+      return await dump.dumpDatabase({
+        conn: s.conn, database, tables, includeData: !!includeData, gzip: !!gzip, filePath, version: s.version,
+        onProgress: (p) => this.emit('db:progress', { jobId, ...p }), isCanceled: () => job.canceled,
+      });
+    } catch (e) {
+      throw this._jobError(e, job);
+    } finally {
+      this.jobs.delete(String(jobId));
+      if (!s.closed) { try { await s.conn.query('ROLLBACK'); } catch (_) { /* abaikan */ } }
+    }
+  }
+
+  /** Impor berkas SQL ke database tujuan. Butuh koneksi baca-tulis. */
+  async importSql(id, { jobId, filePath, database, createDb = false, stopOnError = true }) {
+    const s = this._get(id);
+    this._assertWritable(s);
+    const name = String(database || '');
+    if (!name || name.length > 64 || /[\0\r\n]/.test(name)) throw new DbError('Nama database tujuan tidak valid.', 'BAD_INPUT');
+    if (/^(mysql|information_schema|performance_schema|sys)$/i.test(name)) throw new DbError('Database sistem tidak boleh menjadi tujuan impor.', 'BAD_INPUT');
+    const job = this._job(s, jobId);
+    const c = s.conn;
+    let oldMode = null;
+    try {
+      if (createDb) await c.query(`CREATE DATABASE IF NOT EXISTS ${escapeId(name)} DEFAULT CHARACTER SET utf8mb4`);
+      await c.query(`USE ${escapeId(name)}`);
+      const [[m]] = await c.query('SELECT @@SESSION.sql_mode AS m');
+      oldMode = m.m;
+      await c.query('SET NAMES utf8mb4');
+      await c.query("SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'");
+      await c.query('SET FOREIGN_KEY_CHECKS=0, UNIQUE_CHECKS=0');
+      const res = await dump.runSql({ conn: c, filePath, stopOnError: !!stopOnError, onProgress: (p) => this.emit('db:progress', { jobId, ...p }), isCanceled: () => job.canceled });
+      this._cols.clear();
+      this.emit('db:event', { type: 'imported', dbSessionId: s.id, database: name });
+      return { database: name, ...res };
+    } catch (e) {
+      throw this._jobError(e, job);
+    } finally {
+      this.jobs.delete(String(jobId));
+      if (!s.closed) {
+        try { await c.query('SET FOREIGN_KEY_CHECKS=1, UNIQUE_CHECKS=1'); if (oldMode !== null) await c.query('SET SESSION sql_mode = ?', [oldMode]); } catch (_) { /* abaikan */ }
+      }
+    }
+  }
+
+  scanSqlFile(filePath, onProgress) { return dump.scanSql(filePath, onProgress).catch((e) => { throw this._jobError(e); }); }
+
   async exportTo(id, { sql, format = 'csv', filePath }) {
     const s = this._get(id);
     const stmts = this._prep(s, sql, false);

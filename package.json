@@ -1,7 +1,7 @@
 {
   "name": "abux",
   "productName": "Abux",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Abux: klien SSH profesional dengan terminal, SFTP, GitHub, Deploy, dan pengelola database.",
   "main": "src/main/main.js",
   "author": {
@@ -11,7 +11,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/e2e.js && node test/db.js && node test/server.js",
+    "test": "node test/e2e.js && node test/db.js && node test/server.js && node test/features.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac --universal",
@@ -90,6 +90,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/abulmahasin/abux.git"
+    "url": "git+https://github.com/OWNER/abux.git"
   }
 }

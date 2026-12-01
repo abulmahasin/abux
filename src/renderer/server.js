@@ -30,7 +30,7 @@
   function renderSidebar(body) {
     const q = App.state.filter.toLowerCase();
     if (!App.state.hosts.length) { body.append(h('div', { class: 'empty' }, h('b', {}, 'Belum ada host'), 'Tambahkan host SSH dulu, lalu pantau server dan kelola Docker di sini.')); return; }
-    body.append(h('div', { class: 'db-note', style: { margin: '8px 10px' } }, 'Pilih host untuk membuka Monitor, Docker, dan Log. Abux menyambung otomatis bila belum tersambung.'));
+    body.append(h('div', { class: 'db-note', style: { margin: '8px 10px' } }, 'Pilih host untuk membuka Monitor, Docker, Log, Sinkron, Rilis, .env, dan Keamanan. Abux menyambung otomatis bila belum tersambung.'));
     for (const x of App.state.hosts.filter((x) => !q || x.name.toLowerCase().includes(q) || x.hostname.toLowerCase().includes(q))) {
       body.append(h('div', { class: 'item', tabindex: '0', role: 'button', onclick: () => openHost(x), onkeydown: (e) => { if (e.key === 'Enter') openHost(x); } },
         h('span', { class: 'icon', style: { color: 'var(--accent)' } }, icon('activity')),
@@ -62,7 +62,8 @@
   function paint() {
     const P = S.pane; if (!P) return;
     stopAll();
-    const tabs = [['monitor', 'Monitor'], ['docker', 'Docker'], ['log', 'Log']];
+    const extra = Object.entries(window.SrvTabs || {}).map(([id, t]) => [id, t.label]);
+    const tabs = [['monitor', 'Monitor'], ['docker', 'Docker'], ['log', 'Log'], ...extra];
     const sudo = h('input', { type: 'checkbox', checked: P.sudo, onchange: (e) => { P.sudo = e.target.checked; lsSet('abux.srv.sudo.' + P.host.id, P.sudo ? '1' : '0'); } });
     const head = h('header', { class: 'db-head' },
       h('button', { class: 'btn small', onclick: unmount }, '← Terminal'),
@@ -72,7 +73,9 @@
       h('label', { class: 'check', title: 'Awali perintah Docker/log dengan sudo -n (butuh sudo tanpa password)' }, sudo, 'sudo'));
     const body = h('div', { class: 'srv-body' });
     P.el.replaceChildren(head, body);
-    ({ monitor: paintMonitor, docker: paintDocker, log: paintLog })[P.tab](body, P);
+    const painters = { monitor: paintMonitor, docker: paintDocker, log: paintLog };
+    for (const [id, t] of Object.entries(window.SrvTabs || {})) painters[id] = t.paint;
+    (painters[P.tab] || paintMonitor)(body, P);
   }
 
   // ---------- Monitor ----------

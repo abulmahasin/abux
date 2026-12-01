@@ -2,6 +2,19 @@
 
 Semua perubahan penting pada Abux dicatat di sini.
 
+## 1.3.0
+
+- Server → tab **Sinkron**: sinkronisasi folder lokal ⇄ server (satu arah/dua arah) dengan pratinjau aksi, pengecualian, profil, penghapusan hanya bila diminta, unggah atomik, dan pembatalan.
+- Server → tab **Rilis**: deploy ke folder rilis berversi (`releases/`, `shared/`, symlink `current` atomik), rollback satu klik, build gagal tidak menyentuh rilis aktif, rollback otomatis bila perintah setelah aktif gagal, pemangkasan rilis lama.
+- Server → tab **.env**: tabel variabel dengan nilai rahasia disamarkan, cadangan otomatis (izin 600, 10 terakhir) dan pemulihan, deteksi konflik, peringatan izin, cek terhadap `.env.example`, perintah setelah simpan.
+- Server → tab **Keamanan**: pemindai hanya-baca (SSH, port, firewall, pembaruan, akun, log login gagal, izin berkas) dengan skor, saran perbaikan, dan laporan Markdown.
+- **Notifikasi desktop** untuk deploy, rilis/rollback, sinkron, pemindaian, database, dan koneksi terputus (pengaturan per kategori, bawaan hanya saat jendela tidak aktif).
+- Bantuan: topik baru Sinkronisasi folder, Rilis & rollback, Pengelola .env, Pemindai keamanan, Notifikasi.
+
+## 1.2.0
+
+- Database: **Ekspor DB** (struktur + data, pilih tabel, opsional .gz, snapshot konsisten, aman di koneksi hanya-baca) dan **Impor SQL** (pratinjau berkas, konfirmasi, progres, batal; perintah GRANT/USER/DROP DATABASE diblokir) untuk pindah atau ganti server.
+
 ## 1.1.0
 
 - Deploy otomatis saat `git push` lewat GitHub Actions (tes dulu, lalu deploy via SSH; kunci CI khusus, host key dipin, secret terenkripsi).

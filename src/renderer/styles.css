@@ -450,3 +450,37 @@ table.grid tbody tr.sel td { background: rgba(59, 130, 246, 0.18); }
 .ci-step { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; }
 .ci-step.ok > span:first-child { color: #4ade80; } .ci-step.bad > span:first-child { color: #f87171; }
 .ci-step .sub { color: var(--muted); }
+
+/* ---------- Sinkron, Rilis, .env, Keamanan ---------- */
+.sync-table { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); margin-top: 6px; }
+.sync-table .row-del td { color: #fca5a5; }
+.warn-card .mon-v { color: #fca5a5; }
+.sync-result { display: flex; flex-direction: column; gap: 6px; }
+.warn { color: #fcd34d; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.4); padding: 8px 10px; border-radius: var(--radius); white-space: pre-wrap; }
+.rel-list { display: flex; flex-direction: column; gap: 6px; }
+.rel-cur { border-color: rgba(34, 197, 94, 0.55); }
+.rel-cfg { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; }
+.rel-cfg summary { cursor: pointer; font-weight: 600; }
+.rel-cfg input[type=text], .rel-cfg input[type=number] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; outline: none; color: var(--text); }
+.rel-run { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.rel-steps { display: flex; flex-direction: column; gap: 2px; }
+.run-step.success { color: var(--ok); } .run-step.failed { color: #fca5a5; } .run-step.canceled { color: var(--warn); }
+.env-table-wrap { border: 1px solid var(--line); border-radius: var(--radius); max-height: 48vh; overflow: auto; background: var(--bg-2); }
+.env-val { display: flex; gap: 4px; align-items: center; }
+.env-val input { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; outline: none; color: var(--text); }
+.env-val input:focus { border-color: var(--accent); }
+.env-backups { display: flex; flex-direction: column; gap: 6px; }
+.env-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.scan-head { display: flex; gap: 16px; align-items: center; padding: 10px 0; }
+.scan-score { width: 92px; height: 92px; border-radius: 50%; border: 5px solid; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; }
+.scan-score .big { font-size: 30px; font-weight: 700; line-height: 1; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.scan-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.scan-f { border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); background: var(--bg-2); padding: 6px 10px; margin-bottom: 6px; }
+.scan-f summary { cursor: pointer; }
+.scan-sev { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.07); }
+.scan-d { margin: 6px 0 2px; white-space: pre-wrap; word-break: break-all; color: var(--muted); font-size: 12px; }
+.scan-fix { margin-top: 4px; font-size: 12.5px; }
+.sev-critical { border-left-color: #ef4444; } .sev-high { border-left-color: #f97316; } .sev-medium { border-left-color: #f59e0b; }
+.sev-low { border-left-color: #60a5fa; } .sev-info { border-left-color: #64748b; } .sev-ok { border-left-color: #22c55e; }
+.scan-chip.sev-critical { color: #fca5a5; } .scan-chip.sev-high { color: #fdba74; } .scan-chip.sev-medium { color: #fcd34d; } .scan-chip.sev-ok { color: #86efac; }

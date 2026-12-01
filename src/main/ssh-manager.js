@@ -502,6 +502,36 @@ class SSHManager {
       )
     );
   }
+
+  /** Unggah ke nama sementara lalu rename (atomik), dan samakan mtime agar sinkron berikutnya idempoten. */
+  async sftpPut(sessionId, localPath, remotePath, mtimeSec) {
+    const sftp = await this._sftp(sessionId);
+    const part = `${remotePath}.abux-part-${process.pid}`;
+    await new Promise((res, rej) => sftp.fastPut(localPath, part, (e) => (e ? rej(this._friendly(e)) : res())));
+    try {
+      await new Promise((res, rej) => sftp.rename(part, remotePath, (e) => (e ? rej(e) : res())));
+    } catch (_) {
+      // SFTP v3 tanpa posix-rename tidak menimpa: hapus tujuan lalu rename
+      await new Promise((res) => sftp.unlink(remotePath, () => res()));
+      try { await new Promise((res, rej) => sftp.rename(part, remotePath, (e) => (e ? rej(this._friendly(e)) : res()))); }
+      catch (e) { sftp.unlink(part, () => {}); throw e; }
+    }
+    if (mtimeSec) await new Promise((res) => sftp.utimes(remotePath, mtimeSec, mtimeSec, () => res()));
+    return true;
+  }
+
+  /** Unduh ke nama sementara lalu rename; mtime lokal disamakan dengan server. */
+  async sftpGet(sessionId, remotePath, localPath) {
+    const sftp = await this._sftp(sessionId);
+    const st = await new Promise((res, rej) => sftp.stat(remotePath, (e, a) => (e ? rej(this._friendly(e)) : res(a))));
+    const part = `${localPath}.abux-part-${process.pid}`;
+    try {
+      await new Promise((res, rej) => sftp.fastGet(remotePath, part, (e) => (e ? rej(this._friendly(e)) : res())));
+      fs.renameSync(part, localPath);
+    } catch (e) { try { fs.unlinkSync(part); } catch (_) { /* abaikan */ } throw e; }
+    if (st && st.mtime) { try { fs.utimesSync(localPath, st.mtime, st.mtime); } catch (_) { /* abaikan */ } }
+    return true;
+  }
 }
 
 module.exports = { SSHManager, AppError };

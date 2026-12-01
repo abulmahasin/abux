@@ -196,6 +196,8 @@
         sel.addEventListener('change', () => switchDb(W, sel.value));
         return sel;
       })(),
+      h('button', { class: 'btn small', onclick: () => window.DbDump.exportDb(W), title: 'Ekspor seluruh database ke berkas .sql (untuk cadangan atau pindah server)' }, icon('down'), 'Ekspor DB'),
+      h('button', { class: 'btn small', onclick: () => window.DbDump.importDb(W), title: 'Impor berkas .sql / .sql.gz ke server ini' }, icon('upload'), 'Impor SQL'),
       h('button', { class: 'btn small', onclick: () => disconnect(W) }, 'Putuskan'));
     const tree = h('aside', { class: 'db-tree' });
     const main = h('div', { class: 'db-main' });
@@ -520,5 +522,10 @@
     });
   }
 
-  window.Db = { init, renderSidebar, editConn };
+  /** Segarkan daftar database/tabel setelah impor lalu pindah ke database tujuan. */
+  async function afterImport(W, db) {
+    try { W.dbs = await api.db.databases(W.sess.id); await switchDb(W, db); } catch (_) { /* sesi mungkin terputus */ }
+  }
+
+  window.Db = { init, renderSidebar, editConn, afterImport };
 })();

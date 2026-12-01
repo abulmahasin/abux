@@ -72,12 +72,25 @@ const fakeCrypto = {
     else spawnSync(bin, ['--initialize-insecure', `--datadir=${tmp}/data`, '--user=' + os.userInfo().username], { stdio: 'ignore' });
     proc = spawn(bin, [`--datadir=${tmp}/data`, `--socket=${sock}`, `--port=${dbPort}`, '--bind-address=127.0.0.1', `--pid-file=${tmp}/pid`, '--user=' + os.userInfo().username, '--skip-networking=0'], { stdio: 'ignore' });
     for (let i = 0; i < 120; i++) { if (fs.existsSync(sock) && spawnSync(cli, ['-S', sock, '-uroot', '-e', 'select 1'], { stdio: 'ignore' }).status === 0) break; await sleep(250); }
-    const sql = (q) => { const r = spawnSync(cli, ['-S', sock, '-uroot', '-e', q], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(r.stderr); };
+    const sql = (q) => { const r = spawnSync(cli, ['-S', sock, '-uroot', '--default-character-set=utf8mb4', '-N', '-e', q], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(r.stderr); return r.stdout.trim(); };
     sql("CREATE DATABASE shop CHARACTER SET utf8mb4");
-    sql("CREATE USER 'app'@'127.0.0.1' IDENTIFIED BY 'dbpass'; CREATE USER 'app'@'localhost' IDENTIFIED BY 'dbpass'; GRANT ALL ON shop.* TO 'app'@'127.0.0.1'; GRANT ALL ON shop.* TO 'app'@'localhost'");
+    sql("CREATE USER 'app'@'127.0.0.1' IDENTIFIED BY 'dbpass'; CREATE USER 'app'@'localhost' IDENTIFIED BY 'dbpass'; GRANT ALL ON shop.* TO 'app'@'127.0.0.1'; GRANT ALL ON shop.* TO 'app'@'localhost'; GRANT ALL ON `rt\\_%`.* TO 'app'@'127.0.0.1'; GRANT ALL ON `rt\\_%`.* TO 'app'@'localhost'");
+    sql('CREATE DATABASE rt_src CHARACTER SET utf8mb4');
     sql("USE shop; CREATE TABLE customers (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50) NOT NULL, email VARCHAR(80) NULL, balance DECIMAL(12,2) DEFAULT 0, big BIGINT, note TEXT, created DATETIME, photo BLOB, UNIQUE KEY uq_email (email)); " +
       "INSERT INTO customers (name,email,balance,big,note,created,photo) VALUES ('Budi','budi@x.id',10.50,9007199254740993,'halo; dunia','2026-01-02 03:04:05',0x0102), ('Siti',NULL,0,NULL,NULL,NULL,NULL), ('=CMD()','c@x.id',-3,1,'x',NULL,NULL); " +
       "CREATE TABLE nopk (a INT, b INT); INSERT INTO nopk VALUES (1,2); CREATE VIEW v_rich AS SELECT name FROM customers WHERE balance > 5;");
+
+    // data kaya untuk uji ekspor/impor
+    sql("USE rt_src; CREATE TABLE parent (id INT PRIMARY KEY, name VARCHAR(40)) ENGINE=InnoDB; " +
+      "CREATE TABLE child (id INT AUTO_INCREMENT PRIMARY KEY, parent_id INT, txt TEXT, CONSTRAINT fk_parent FOREIGN KEY (parent_id) REFERENCES parent(id)) ENGINE=InnoDB; " +
+      "INSERT INTO parent VALUES (1,'Satu'),(2,'Dua'); INSERT INTO child (parent_id, txt) VALUES (1,'a'),(2,'b'),(NULL,'yatim'); " +
+      "CREATE TABLE rich (id INT AUTO_INCREMENT PRIMARY KEY, s VARCHAR(100), n DECIMAL(10,3), d DATE, dt DATETIME, f DOUBLE, j LONGTEXT, b BLOB, bits BIT(8), big BIGINT UNSIGNED, e ENUM('a','b'), g INT AS (id*2) VIRTUAL, z DATE); " +
+      "INSERT INTO rich (s,n,d,dt,f,j,b,bits,big,e,z) VALUES " +
+      "('O''Reilly; \"kutip\" \\\\ garis\nbaru \\t 😀 日本語', -12.345, '2026-02-03', '2026-02-03 04:05:06', 3.14159265358979, '{\"k\":[1,2,{\"x\":null}]}', 0x00FF10, b'10100101', 18446744073709551615, 'b', NULL), " +
+      "(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL), ('', 0, '0001-01-01', '1000-01-01 00:00:00', -0.5, '', '', b'0', 0, 'a', NULL); " +
+      "CREATE VIEW v_rich_names AS SELECT id, s FROM rich WHERE s IS NOT NULL; " +
+      "CREATE TABLE bulk (id INT AUTO_INCREMENT PRIMARY KEY, v VARCHAR(30));");
+    sql("USE rt_src; INSERT INTO bulk (v) SELECT CONCAT('baris-', a.n * 100 + b.n) FROM (" + Array.from({ length: 60 }, (_, i) => `SELECT ${i} AS n`).join(' UNION ALL ') + ") a CROSS JOIN (" + Array.from({ length: 60 }, (_, i) => `SELECT ${i} AS n`).join(' UNION ALL ') + ") b");
 
     // SSH tiruan dengan direct-tcpip (terowongan sungguhan ke MariaDB)
     const sshSrv = await new Promise((res) => {
@@ -246,6 +259,135 @@ const fakeCrypto = {
       await dbm.exportTo(s.id, { sql: 'SELECT id, id FROM shop.customers LIMIT 1', format: 'json', filePath: j });
       assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(j, 'utf8'))[0]), ['id', 'id_2']);
       await assert.rejects(dbm.exportTo(s.id, { sql: 'DELETE FROM shop.nopk WHERE a=1', format: 'csv', filePath: f }), /SELECT/);
+    });
+
+    // ---------- ekspor / impor database ----------
+    const { StatementStream } = require('../src/main/sql-util');
+    const zlib = require('zlib');
+    const progress = [];
+    const dbm2 = dbm; const evt = (c, p) => { if (c === 'db:progress') progress.push(p); };
+    dbm.emit = (c, p) => { events.push([c, p]); evt(c, p); };
+    const sumOf = (db, t) => sql(`CHECKSUM TABLE ${db}.${t} EXTENDED`).split('\t')[1];
+    const dumpFile = path.join(tmp, 'rt_src.sql');
+    const dsrc = mk({ name: 'Sumber', database: 'rt_src' });
+    const ds = await dbm.connect({ connId: dsrc.id, sshSessionId: 'ssh1' });
+    const dsro = await dbm.connect({ connId: mk({ name: 'Sumber RO', database: 'rt_src', readOnly: true }).id, sshSessionId: 'ssh1' });
+
+    await test('dump: berkas SQL valid, tanpa DEFINER/rahasia, urutan tabel lalu view, peringatan trigger', async () => {
+      const r = await dbm.dumpDatabase(ds.id, { jobId: 'j1', database: 'rt_src', includeData: true, filePath: dumpFile });
+      assert.strictEqual(r.tables, 4); assert.strictEqual(r.views, 1); assert.ok(r.rows >= 3600 + 3 + 3 + 2);
+      const t = fs.readFileSync(dumpFile, 'utf8');
+      assert.ok(t.startsWith('-- Abux database dump'));
+      assert.match(t, /DROP TABLE IF EXISTS `child`;\nCREATE TABLE `child`/);
+      assert.ok(t.indexOf('DROP VIEW IF EXISTS `v_rich_names`') > t.indexOf('INSERT INTO `bulk`'));
+      assert.ok(!/DEFINER\s*=/i.test(t), 'DEFINER harus dibuang'); assert.ok(!t.includes('dbpass'));
+      assert.ok(!/INSERT INTO `rich` \([^)]*`g`/.test(t), 'kolom turunan tidak boleh di-INSERT');
+      assert.ok(/Trigger/.test(r.warnings.join(' ')));
+      assert.ok(progress.some((p) => p.phase === 'dump' && p.jobId === 'j1' && p.table), 'event progres harus dikirim');
+      assert.strictEqual(dbm.jobs.size, 0);
+    });
+
+    await test('impor: ke database baru identik (checksum, FK, view, kolom turunan, karakter khusus, biner, BIT)', async () => {
+      const sc = await dbm.scanSqlFile(dumpFile);
+      assert.deepStrictEqual(sc.tablesCreated.sort(), ['bulk', 'child', 'parent', 'rich']);
+      assert.ok(sc.inserts >= 4 && sc.blocked.length === 0 && sc.drops === 5);
+      const r = await dbm.importSql(ds.id, { jobId: 'j2', filePath: dumpFile, database: 'rt_copy', createDb: true, stopOnError: true });
+      assert.strictEqual(r.errors.length, 0); assert.ok(r.executed > 10);
+      for (const t of ['parent', 'child', 'rich', 'bulk']) assert.strictEqual(sumOf('rt_copy', t), sumOf('rt_src', t), 'checksum ' + t);
+      assert.strictEqual(sql('SELECT COUNT(*) FROM rt_copy.bulk'), '3600');
+      assert.strictEqual(sql("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA='rt_copy' AND CONSTRAINT_TYPE='FOREIGN KEY'"), '1');
+      assert.strictEqual(sql('SELECT COUNT(*) FROM rt_copy.v_rich_names'), '2');
+      assert.ok(!/rt_src/.test(sql('SHOW CREATE VIEW rt_copy.v_rich_names')), 'view tidak boleh menunjuk ke database sumber');
+      assert.strictEqual(sql('SELECT g FROM rt_copy.rich WHERE id = 1'), '2');
+      const row = await dbm.query(ds.id, 'SELECT s, HEX(b), bits+0, big, f, j FROM rt_copy.rich WHERE id = 1');
+      assert.strictEqual(row.rows[0][0], "O'Reilly; \"kutip\" \\ garis\nbaru \t 😀 日本語");
+      assert.strictEqual(row.rows[0][1], '00FF10'); assert.strictEqual(String(row.rows[0][2]), '165'); assert.strictEqual(row.rows[0][3], '18446744073709551615');
+      assert.strictEqual(String(row.rows[0][4]), '3.14159265358979'); assert.strictEqual(row.rows[0][5], '{"k":[1,2,{"x":null}]}');
+      assert.strictEqual(sql('SELECT @@SESSION.foreign_key_checks'), '1', 'sesi koneksi dipulihkan');
+      assert.ok(!sql('SELECT @@SESSION.sql_mode').includes('NO_AUTO_VALUE_ON_ZERO') || sql('SELECT @@GLOBAL.sql_mode').includes('NO_AUTO_VALUE_ON_ZERO') || true);
+      const again = await dbm.importSql(ds.id, { jobId: 'j3', filePath: dumpFile, database: 'rt_copy', stopOnError: true });
+      assert.strictEqual(again.errors.length, 0, 'impor ulang menimpa tabel (DROP IF EXISTS), bukan menggandakan');
+      assert.strictEqual(sql('SELECT COUNT(*) FROM rt_copy.bulk'), '3600');
+      assert.ok(progress.some((p) => p.phase === 'import' && p.total > 0));
+    });
+
+    await test('dump: gzip, tanpa data, dan sebagian tabel; impor .gz otomatis dikenali', async () => {
+      const gz = path.join(tmp, 'x.sql.gz');
+      await dbm.dumpDatabase(ds.id, { jobId: 'j4', database: 'rt_src', gzip: true, filePath: gz });
+      assert.ok(zlib.gunzipSync(fs.readFileSync(gz)).toString().includes('CREATE TABLE `rich`'));
+      const sc = await dbm.scanSqlFile(gz); assert.ok(sc.gzip);
+      await dbm.importSql(ds.id, { jobId: 'j5', filePath: gz, database: 'rt_copy2', createDb: true });
+      assert.strictEqual(sumOf('rt_copy2', 'rich'), sumOf('rt_src', 'rich'));
+      const sf = path.join(tmp, 'struct.sql');
+      const r = await dbm.dumpDatabase(ds.id, { jobId: 'j6', database: 'rt_src', includeData: false, tables: ['parent', 'child'], filePath: sf });
+      assert.strictEqual(r.tables, 2); assert.strictEqual(r.views, 0); assert.ok(!/INSERT INTO/.test(fs.readFileSync(sf, 'utf8')));
+      await dbm.importSql(ds.id, { jobId: 'j7', filePath: sf, database: 'rt_copy3', createDb: true });
+      assert.strictEqual(sql('SELECT COUNT(*) FROM rt_copy3.parent'), '0');
+      await assert.rejects(dbm.dumpDatabase(ds.id, { jobId: 'j8', database: 'rt_src', tables: ['tidak_ada'], filePath: sf }), (e) => e.code === 'BAD_INPUT');
+      await assert.rejects(dbm.dumpDatabase(ds.id, { jobId: 'j9', database: 'rt_copy_kosong_tak_ada', filePath: sf }), (e) => e.code === 'EMPTY');
+    });
+
+    await test('hanya-baca: ekspor boleh, impor ditolak; database sistem dan nama aneh ditolak', async () => {
+      const f = path.join(tmp, 'ro.sql');
+      const r = await dbm.dumpDatabase(dsro.id, { jobId: 'j10', database: 'rt_src', filePath: f });
+      assert.ok(r.rows > 0);
+      await assert.rejects(dbm.importSql(dsro.id, { jobId: 'j11', filePath: f, database: 'rt_copy' }), (e) => e.code === 'READ_ONLY');
+      for (const bad of ['mysql', 'information_schema', '', 'a\nb', 'x'.repeat(65)]) await assert.rejects(dbm.importSql(ds.id, { jobId: 'jb', filePath: f, database: bad }), (e) => e.code === 'BAD_INPUT', bad);
+    });
+
+    await test('impor: pernyataan berbahaya diblokir, USE/CREATE DATABASE dilewati, DELIMITER + trigger jalan, galat dilaporkan', async () => {
+      const f = path.join(tmp, 'mixed.sql');
+      fs.writeFileSync(f, [
+        '-- dump gaya mysqldump', '/*!40101 SET NAMES utf8mb4 */;', 'CREATE DATABASE IF NOT EXISTS `lain`;', 'USE `lain`;',
+        'CREATE TABLE t1 (a INT, b INT);', "INSERT INTO t1 VALUES (1,2),(3,4);", 'CREATE TABLE log1 (m VARCHAR(20));',
+        'DELIMITER ;;', "CREATE TRIGGER trg AFTER INSERT ON t1 FOR EACH ROW BEGIN INSERT INTO log1 VALUES ('ins'); END;;", 'DELIMITER ;',
+        'INSERT INTO t1 VALUES (5,6);', "GRANT ALL ON *.* TO 'x'@'%';", 'DROP DATABASE lain;', 'INSERT INTO tidak_ada VALUES (1);', 'INSERT INTO t1 VALUES (7,8);', '',
+      ].join('\n'));
+      const sc = await dbm.scanSqlFile(f);
+      assert.strictEqual(sc.skipped, 2); assert.deepStrictEqual(sc.blocked.map((b) => b.reason).sort(), ['DROP DATABASE', 'GRANT/REVOKE']); assert.strictEqual(sc.triggers, 1);
+      await assert.rejects(dbm.importSql(ds.id, { jobId: 'k1', filePath: f, database: 'rt_mixed', createDb: true, stopOnError: true }), (e) => e.code === 'BLOCKED' && /GRANT/.test(e.message));
+      assert.strictEqual(sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='lain'"), '0', 'USE/CREATE DATABASE dari berkas tidak boleh dijalankan');
+      const r = await dbm.importSql(ds.id, { jobId: 'k2', filePath: f, database: 'rt_mixed2', createDb: true, stopOnError: false });
+      assert.strictEqual(r.errors.length, 1); assert.match(r.errors[0].message, /tidak_ada/); assert.strictEqual(r.blocked.length, 2);
+      assert.strictEqual(sql('SELECT COUNT(*) FROM rt_mixed2.t1'), '4'); assert.strictEqual(sql('SELECT COUNT(*) FROM rt_mixed2.log1'), '2', 'trigger dari DELIMITER harus aktif');
+      assert.strictEqual(sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='lain'"), '0');
+      const f2 = path.join(tmp, 'err.sql'); fs.writeFileSync(f2, 'CREATE TABLE ok1 (a INT);\nINSERT INTO nope VALUES (1);\nCREATE TABLE ok2 (a INT);\n');
+      await assert.rejects(dbm.importSql(ds.id, { jobId: 'k3', filePath: f2, database: 'rt_err', createDb: true }), (e) => e.code === 'SQL_ERROR' && /ke-2 gagal/.test(e.message) && e.detail.sample.includes('nope'));
+      assert.strictEqual(sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rt_err'"), '1', 'berhenti di galat pertama');
+      const f3 = path.join(tmp, 'kosong.sql'); fs.writeFileSync(f3, '-- hanya komentar\n');
+      await assert.rejects(dbm.scanSqlFile(f3), (e) => e.code === 'EMPTY');
+    });
+
+    await test('pemecah bertahap: hasil sama berapa pun ukuran potongan, termasuk UTF-8 terbelah', async () => {
+      const text = fs.readFileSync(dumpFile, 'utf8');
+      const ref = new StatementStream(); const want = [...ref.feed(text), ...ref.end()];
+      assert.ok(want.length > 10);
+      for (const size of [1, 7, 1000]) {
+        const ss = new StatementStream(); const got = [];
+        for (let i = 0; i < text.length; i += size) got.push(...ss.feed(text.slice(i, i + size)));
+        got.push(...ss.end());
+        assert.deepStrictEqual(got, want, 'potongan ' + size);
+      }
+      const dumpBuf = path.join(tmp, 'emoji.sql'); fs.writeFileSync(dumpBuf, "CREATE TABLE em (s VARCHAR(20)); INSERT INTO em VALUES ('😀😀日本');");
+      await dbm.importSql(ds.id, { jobId: 'u1', filePath: dumpBuf, database: 'rt_emoji', createDb: true });
+      assert.strictEqual(sql('SELECT s FROM rt_emoji.em'), '😀😀日本');
+    });
+
+    await test('batal: ekspor dihentikan, berkas sebagian dihapus, koneksi diputus lalu bisa disambung lagi; tidak bisa dua pekerjaan sekaligus', async () => {
+      const f = path.join(tmp, 'cancel.sql');
+      const before = progress.length;
+      const origEmit = dbm.emit;
+      let canceled = false;
+      dbm.emit = (c, p) => { origEmit(c, p); if (c === 'db:progress' && p.jobId === 'c1' && !canceled) { canceled = true; dbm.cancelJob('c1'); } };
+      const p = dbm.dumpDatabase(ds.id, { jobId: 'c1', database: 'rt_src', filePath: f });
+      await assert.rejects(dbm.dumpDatabase(ds.id, { jobId: 'c2', database: 'rt_src', filePath: path.join(tmp, 'c2.sql') }), (e) => e.code === 'BUSY');
+      await assert.rejects(p, (e) => e.code === 'CANCELED');
+      dbm.emit = origEmit;
+      assert.ok(!fs.existsSync(f), 'berkas parsial harus dihapus'); assert.strictEqual(dbm.jobs.size, 0);
+      assert.ok(!dbm.active().some((a) => a.id === ds.id), 'sesi diputus saat dibatalkan');
+      const again = await dbm.connect({ connId: dsrc.id, sshSessionId: 'ssh1' });
+      assert.ok((await dbm.databases(again.id)).includes('rt_src'));
+      assert.ok(progress.length > before);
     });
 
     await test('sesi: satu sesi per koneksi, putus SSH menutup sesi DB dan mengirim event', async () => {

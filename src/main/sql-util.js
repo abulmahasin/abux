@@ -43,6 +43,100 @@ function splitStatements(sql) {
   return out;
 }
 
+/**
+ * Pemecah pernyataan SQL bertahap (streaming) untuk berkas dump besar.
+ * Menangani string/identifier berkutip (termasuk antar-potongan), komentar, komentar versi
+ * mysqldump bertanda seru (dianggap perintah sungguhan), dan `DELIMITER`.
+ */
+class StatementStream {
+  constructor() {
+    this.cur = '';
+    this.delim = ';';
+    this.mode = 'n'; // n=normal, q=berkutip, l=komentar baris, b=komentar blok, d=awal "--"
+    this.quote = '';
+    this.esc = false;
+    this.prev = '';
+    this.star = false;
+  }
+
+  /** @returns {string[]} pernyataan lengkap yang selesai pada potongan ini */
+  feed(text) {
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      switch (this.mode) {
+        case 'q':
+          this.cur += c;
+          if (this.esc) this.esc = false;
+          else if (c === '\\' && this.quote !== '`') this.esc = true;
+          else if (c === this.quote) this.mode = 'n'; // kutip ganda ('') = tutup lalu buka lagi: setara
+          break;
+        case 'l':
+          this.cur += c;
+          if (c === '\n') { this.mode = 'n'; this._maybeDelim(); }
+          break;
+        case 'b':
+          this.cur += c;
+          if (this.star && c === '/') { this.mode = 'n'; this.star = false; } else this.star = c === '*';
+          break;
+        case 'd':
+          // setelah "--": komentar hanya bila diikuti spasi/kontrol
+          if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { this.mode = c === '\n' ? 'n' : 'l'; this.cur += c; } else { this.mode = 'n'; this.cur += c; this.prev = c; this._scan(c, out); }
+          break;
+        default:
+          this._scan(c, out);
+      }
+    }
+    return out;
+  }
+
+  _scan(c, out) {
+    const dl = this.delim;
+    if (c === "'" || c === '"' || c === '`') { this.mode = 'q'; this.quote = c; this.cur += c; this.prev = c; return; }
+    if (c === '-' && this.prev === '-' && this.cur.endsWith('-')) { this.cur += c; this.mode = 'd'; this.prev = ''; return; }
+    if (c === '*' && this.prev === '/' && this.cur.endsWith('/')) { this.cur += c; this.mode = 'b'; this.star = false; this.prev = ''; return; }
+    if (c === '#') { this.cur += c; this.mode = 'l'; this.prev = ''; return; }
+    this.cur += c;
+    this.prev = c;
+    if (c === '\n' && this._maybeDelim()) return;
+    if (this.cur.endsWith(dl) && !this._onDelimLine()) {
+      const st = this.cur.slice(0, -dl.length).trim();
+      this.cur = '';
+      if (hasExecutable(st)) out.push(st);
+    }
+  }
+
+  _onDelimLine() {
+    const m = /(^|\n)[ \t]*DELIMITER[ \t]+[^\n]*$/i.exec(this.cur);
+    return !!m && !hasExecutable(this.cur.slice(0, m.index + m[1].length));
+  }
+
+  /** Baris "DELIMITER x" (hanya didahului komentar/spasi) mengganti pemisah dan dibuang. */
+  _maybeDelim(atEnd) {
+    const m = /(^|\n)[ \t]*DELIMITER[ \t]+(\S+)[ \t]*(\r?\n|$)$/i.exec(atEnd ? this.cur : this.cur);
+    if (!m || (!atEnd && !m[3])) return false;
+    const before = this.cur.slice(0, m.index + m[1].length);
+    if (hasExecutable(before)) return false;
+    this.delim = m[2];
+    this.cur = '';
+    return true;
+  }
+
+  end() {
+    this._maybeDelim(true);
+    const st = this.cur.trim();
+    this.cur = '';
+    return hasExecutable(st) ? [st] : [];
+  }
+}
+
+// Ada isi yang dijalankan? Komentar biasa tidak dihitung; komentar versi (slash-bintang-seru) dihitung.
+function hasExecutable(st) {
+  if (!st) return false;
+  if (/\/\*!|\/\*M!/.test(st)) return true;
+  return stripNoise(st).trim() !== '';
+}
+
 /** Hapus komentar dan isi string agar analisis kata kunci tidak tertipu. */
 function stripNoise(sql) {
   let out = '';
@@ -99,4 +193,4 @@ function classify(stmt) {
   return { kind: first, readOnlyOk, danger };
 }
 
-module.exports = { splitStatements, stripNoise, classify };
+module.exports = { splitStatements, stripNoise, classify, StatementStream, hasExecutable };

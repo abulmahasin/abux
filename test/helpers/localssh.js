@@ -71,9 +71,20 @@ function startLocalSsh({ env = process.env, root } = {}) {
             sftp.data(id, buf.slice(0, r));
           });
           sftp.on('WRITE', (id, h, offset, data) => { const x = handles.get(h[0]); if (!x) return sftp.status(id, STATUS_CODE.FAILURE); fs.writeSync(x.fd, data, 0, data.length, offset); sftp.status(id, STATUS_CODE.OK); });
-          sftp.on('SETSTAT', (id) => sftp.status(id, STATUS_CODE.OK));
+          sftp.on('SETSTAT', (id, p, attrs) => { try { if (attrs && attrs.mtime) fs.utimesSync(real(p), attrs.atime || attrs.mtime, attrs.mtime); sftp.status(id, STATUS_CODE.OK); } catch (e) { fail(id, e); } });
+          sftp.on('RENAME', (id, a, b) => { try { fs.renameSync(real(a), real(b)); sftp.status(id, STATUS_CODE.OK); } catch (e) { fail(id, e); } });
+          sftp.on('REMOVE', (id, p) => { try { fs.unlinkSync(real(p)); sftp.status(id, STATUS_CODE.OK); } catch (e) { fail(id, e); } });
+          sftp.on('MKDIR', (id, p) => { try { fs.mkdirSync(real(p)); sftp.status(id, STATUS_CODE.OK); } catch (e) { fail(id, e); } });
+          sftp.on('RMDIR', (id, p) => { try { fs.rmdirSync(real(p)); sftp.status(id, STATUS_CODE.OK); } catch (e) { fail(id, e); } });
+          sftp.on('OPENDIR', (id, p) => { try { const names = fs.readdirSync(real(p)); handles.set(++n, { dir: real(p), names, sent: false }); sftp.handle(id, Buffer.from([n])); } catch (e) { fail(id, e); } });
+          sftp.on('READDIR', (id, h) => {
+            const x = handles.get(h[0]); if (!x || !x.names) return sftp.status(id, STATUS_CODE.FAILURE);
+            if (x.sent) return sftp.status(id, STATUS_CODE.EOF);
+            x.sent = true;
+            sftp.name(id, x.names.map((nm) => { let a = {}; try { a = attrsOf(fs.lstatSync(require('path').join(x.dir, nm))); } catch (_) { /* abaikan */ } return { filename: nm, longname: nm, attrs: a }; }));
+          });
           sftp.on('FSETSTAT', (id) => sftp.status(id, STATUS_CODE.OK));
-          sftp.on('CLOSE', (id, h) => { const x = handles.get(h[0]); if (x) { try { fs.closeSync(x.fd); } catch (_) { /* abaikan */ } handles.delete(h[0]); } sftp.status(id, STATUS_CODE.OK); });
+          sftp.on('CLOSE', (id, h) => { const x = handles.get(h[0]); if (x) { try { if (x.fd != null) fs.closeSync(x.fd); } catch (_) { /* abaikan */ } handles.delete(h[0]); } sftp.status(id, STATUS_CODE.OK); });
         });
       });
     });

@@ -16,6 +16,14 @@ const DEFAULT_SETTINGS = {
   ctrlCCopiesSelection: true,
   confirmMultilinePaste: true,
   updateRepo: '',
+  notifyEnabled: true,
+  notifyOnlyUnfocused: true,
+  notifyDeploy: true,
+  notifyRelease: true,
+  notifySync: true,
+  notifyScan: true,
+  notifyDb: true,
+  notifyDisconnect: true,
 };
 
 class SecureStorageError extends Error {

@@ -26,9 +26,14 @@
 - **SFTP**: jelajah, unggah, unduh, buat folder, ganti nama, hapus
 - **GitHub**: login Device Flow (tanpa menyimpan password), daftar repo, `git clone` ke terminal aktif, tambah SSH key akun, tambah deploy key per repo
 - **Deploy (CI/CD mini)**: pipeline per host dengan template Laravel, Node + PM2, dan Docker Compose. Progres tiap langkah beranimasi (spinner, centang, log langsung), berhenti di langkah yang gagal, bisa dibatalkan, riwayat 100 run terakhir, dan **rollback** ke versi git sebelum deploy. Host bertanda merah (produksi) meminta Anda mengetik nama host dulu.
-- **Database (MySQL/MariaDB)**: koneksi lewat terowongan SSH (port database tidak perlu dibuka), penjelajah tabel, edit data langsung di grid, struktur tabel, editor SQL dengan riwayat, ekspor CSV/JSON. Mode **hanya baca** per koneksi, konfirmasi untuk `DELETE`/`UPDATE` tanpa `WHERE`, `DROP`, dan `TRUNCATE`.
+- **Database (MySQL/MariaDB)**: koneksi lewat terowongan SSH (port database tidak perlu dibuka), penjelajah tabel, edit data langsung di grid, struktur tabel, editor SQL dengan riwayat, ekspor hasil CSV/JSON, serta **ekspor/impor seluruh database** (berkas .sql atau .sql.gz tanpa mysqldump di server; cocok untuk pindah server). Mode **hanya baca** per koneksi, konfirmasi untuk `DELETE`/`UPDATE` tanpa `WHERE`, `DROP`, dan `TRUNCATE`.
 - **Deploy otomatis saat `git push`**: Abux membuat workflow GitHub Actions (tes dulu, deploy ke server lewat SSH bila lulus), membuat kunci CI khusus, memasangnya di server, dan menyimpan secret terenkripsi di GitHub. Host key server dipin, tanpa `StrictHostKeyChecking=no`.
 - **Server**: pemantau CPU/RAM/disk/beban dengan grafik dan daftar proses; panel **Docker** (daftar container, start/stop/restart, log langsung, `docker compose` per proyek); **penampil log** Laravel/Nginx/syslog/journalctl dengan pencarian, filter level, dan mode live.
+- **Sinkronisasi folder**: lokal ⇄ server (satu arah atau dua arah) dengan pratinjau aksi, pola pengecualian, profil, penghapusan hanya bila diminta, dan unggah atomik.
+- **Rilis & rollback**: deploy ke folder rilis berversi dengan symlink `current` atomik; rollback satu klik; build gagal tidak menyentuh versi yang berjalan; rollback otomatis bila perintah setelah aktif gagal.
+- **Pengelola .env**: tabel variabel dengan nilai rahasia disamarkan, cadangan otomatis + pemulihan, deteksi konflik, peringatan izin, dan cek terhadap `.env.example`.
+- **Pemindai keamanan**: pemeriksaan hanya-baca (SSH, port, firewall, pembaruan, akun, log login, izin berkas) dengan skor, saran, dan laporan Markdown.
+- **Notifikasi desktop**: deploy, rilis, sinkron, pemindaian, database, dan koneksi terputus; bisa diatur per kategori.
 - **Editor berkas SFTP**: ubah berkas teks di server langsung dari panel berkas, dengan deteksi konflik.
 - **Redis**: jelajah key (SCAN), nilai per tipe, konsol; mode hanya baca; perintah berbahaya diblokir.
 - **Cadangan & sinkronisasi**: ekspor/impor pengaturan (opsional dienkripsi passphrase), tanpa rahasia.
@@ -102,12 +107,14 @@ Tes berjalan terhadap server SSH tiruan: vault, TOFU host key, deteksi host key 
 ## Struktur
 
 ```
-src/main/        proses utama: store (vault), keys, ssh-manager, github, deploy, db-manager, redis-*, server-tools, workflow, ci-setup, backup, updater, IPC
+src/main/        proses utama: store (vault), keys, ssh-manager, github, deploy, db-manager, db-dump, redis-*, server-tools, workflow, ci-setup, backup, updater, sync, releases, env-manager, security-scan, notify, IPC
 src/preload.js   jembatan terbatas ke renderer
-src/renderer/    UI (index.html, styles.css, ui.js, app.js, deploy.js, templates.js, db.js, server.js, redis.js, editor.js, cicd.js, logview.js, help.js, help-content.js)
+src/renderer/    UI (index.html, styles.css, ui.js, app.js, deploy.js, templates.js, db.js, server.js, redis.js, editor.js, cicd.js, logview.js, syncpanel.js, release.js, envpanel.js, secscan.js, dbdump.js, help.js, help-content.js)
+src/shared/      kode yang dipakai main dan renderer (env-util.js)
 test/e2e.js      tes backend
 test/db.js       tes database (MariaDB asli)
 test/server.js   tes fitur server, CI, backup, Redis
+test/features.js tes sinkron folder, rilis/rollback, .env, pemindai keamanan, notifikasi
 build/           ikon aplikasi
 scripts/         build-mac.sh, check.js
 .github/         CI, release, Dependabot, template issue/PR

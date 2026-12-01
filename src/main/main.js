@@ -2,7 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, Menu, session, Notification } = require('electron');
 const { Store } = require('./store');
 const keysLib = require('./keys');
 const { SSHManager } = require('./ssh-manager');
@@ -16,6 +16,11 @@ const { provisionCi } = require('./ci-setup');
 const { generateWorkflow, STACKS } = require('./workflow');
 const backup = require('./backup');
 const { checkForUpdate } = require('./updater');
+const { SyncManager, DEFAULT_EXCLUDES } = require('./sync');
+const { ReleaseManager } = require('./releases');
+const { EnvManager } = require('./env-manager');
+const { ScanManager, toMarkdown } = require('./security-scan');
+const { Notifier, fromEvent, CATEGORIES } = require('./notify');
 
 let win = null;
 let store;
@@ -25,9 +30,29 @@ let deploy;
 let dbm;
 let streams;
 let redis;
+let syncer;
+let releases;
+let envman;
+let scanner;
+let notifier;
+const sessionHosts = new Map(); // sessionId -> nama host (untuk notifikasi koneksi terputus)
+
+function hookNotify(channel, payload) {
+  if (!notifier || !payload) return;
+  let p = payload;
+  if (channel === 'ssh:closed') {
+    const name = sessionHosts.get(payload.sessionId);
+    sessionHosts.delete(payload.sessionId);
+    if (!name) return;
+    p = { ...payload, hostName: name };
+  }
+  const n = fromEvent(channel, p);
+  if (n) notifier.notify(n.category, n.title, n.body, { key: n.key });
+}
 
 const emit = (channel, payload) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  try { hookNotify(channel, payload); } catch (_) { /* notifikasi tidak boleh mengganggu alur utama */ }
 };
 
 function openExternalSafe(url) {
@@ -110,7 +135,12 @@ function registerIpc() {
   });
 
   // --- ssh ---
-  handle('ssh:connect', (opts) => ssh.connect(opts));
+  handle('ssh:connect', async (opts) => {
+    const r = await ssh.connect(opts);
+    const h = store.getHostRaw(opts.hostId);
+    if (h) sessionHosts.set(opts.sessionId, h.name);
+    return r;
+  });
   handle('ssh:test', ({ host, secrets }) => ssh.testConnection(host, secrets));
   handle('ssh:hostkey-answer', ({ promptId, accepted }) => ssh.answerHostKey(promptId, accepted));
   ipcMain.on('ssh:write', (_e, { sessionId, data }) => ssh.write(sessionId, data));
@@ -149,6 +179,43 @@ function registerIpc() {
   handle('db:row-update', ({ id, ...rest }) => dbm.updateRow(id, rest));
   handle('db:row-insert', ({ id, ...rest }) => dbm.insertRow(id, rest));
   handle('db:row-delete', ({ id, ...rest }) => dbm.deleteRow(id, rest));
+  handle('db:dump', async ({ id, jobId, database, tables, includeData, gzip }) => {
+    const ext = gzip ? 'sql.gz' : 'sql';
+    const stamp = new Date().toISOString().slice(0, 10);
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Simpan ekspor database',
+      defaultPath: path.join(app.getPath('downloads'), `${String(database || 'database').replace(/[^\w.-]+/g, '_')}-${stamp}.${ext}`),
+      filters: [{ name: gzip ? 'SQL terkompres' : 'SQL', extensions: gzip ? ['gz'] : ['sql'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    try {
+      const res = await dbm.dumpDatabase(id, { jobId, database, tables, includeData, gzip, filePath: r.filePath });
+      emit('db:event', { type: 'dump-end', jobId, database });
+      return res;
+    } catch (e) { emit('db:event', { type: 'dump-end', jobId, database, error: e.message, canceled: e.code === 'CANCELED' }); throw e; }
+  });
+  const importFiles = new Map();
+  handle('db:import-pick', async ({ jobId }) => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pilih berkas SQL', properties: ['openFile'], filters: [{ name: 'SQL / SQL.GZ', extensions: ['sql', 'gz'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const filePath = r.filePaths[0];
+    const summary = await dbm.scanSqlFile(filePath, (p) => emit('db:progress', { jobId, ...p }));
+    const token = require('crypto').randomUUID();
+    importFiles.set(token, filePath);
+    return { token, name: path.basename(filePath), ...summary };
+  });
+  handle('db:import-run', ({ id, jobId, token, database, createDb, stopOnError }) => {
+    const filePath = importFiles.get(token);
+    if (!filePath) throw new Error('Berkas belum dipilih. Pilih berkas SQL lagi.');
+    return (async () => {
+      try {
+        const res = await dbm.importSql(id, { jobId, filePath, database, createDb, stopOnError });
+        emit('db:event', { type: 'import-end', jobId, database });
+        return res;
+      } catch (e) { emit('db:event', { type: 'import-end', jobId, database, error: e.message, canceled: e.code === 'CANCELED' }); throw e; }
+    })();
+  });
+  handle('db:cancel-job', (jobId) => dbm.cancelJob(jobId));
   handle('db:export', async ({ id, sql, format, name }) => {
     const ext = format === 'json' ? 'json' : 'csv';
     const r = await dialog.showSaveDialog(win, {
@@ -221,6 +288,61 @@ function registerIpc() {
     return streams.start(sessionId, cmd);
   });
   handle('stream:stop', (id) => streams.stop(id));
+
+  // --- sinkronisasi folder ---
+  handle('sync:defaults', () => ({ excludes: DEFAULT_EXCLUDES }));
+  handle('sync:pick-local', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pilih folder lokal', properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+  handle('sync:plan', ({ sessionId, ...o }) => syncer.plan(sessionId, o));
+  handle('sync:run', async ({ sessionId, planId, jobId, name }) => {
+    const res = await syncer.run(sessionId, { planId, jobId });
+    emit('sync:event', { type: 'end', jobId, result: res, name });
+    return res;
+  });
+  handle('sync:cancel', (jobId) => syncer.cancel(jobId));
+
+  // --- rilis & rollback ---
+  handle('rel:info', ({ sessionId, config }) => releases.info(sessionId, config));
+  handle('rel:setup', ({ sessionId, config }) => releases.setup(sessionId, config));
+  handle('rel:deploy', ({ sessionId, config }) => releases.deploy(sessionId, config));
+  handle('rel:rollback', ({ sessionId, config, name }) => releases.rollback(sessionId, config, name));
+  handle('rel:remove', ({ sessionId, config, name }) => releases.remove(sessionId, config, name));
+  handle('rel:cancel', (runId) => releases.cancel(runId));
+
+  // --- pengelola .env ---
+  handle('env:find', ({ sessionId, dir }) => envman.find(sessionId, dir));
+  handle('env:read', ({ sessionId, path: p }) => envman.read(sessionId, p));
+  handle('env:save', ({ sessionId, path: p, content, expectedMtime, overwrite, create }) => envman.save(sessionId, p, content, { expectedMtime, overwrite, create }));
+  handle('env:backups', ({ sessionId, path: p }) => envman.backups(sessionId, p));
+  handle('env:read-backup', ({ sessionId, path: p, backup }) => envman.readBackup(sessionId, p, backup));
+  handle('env:remove-backup', ({ sessionId, path: p, backup }) => envman.removeBackup(sessionId, p, backup));
+  handle('env:run-after', ({ sessionId, path: p, command }) => envman.runAfter(sessionId, p, command));
+
+  // --- pemindai keamanan ---
+  const hostNameOf = (sessionId) => { const s = ssh.sessions.get(sessionId); const h = s && store.getHostRaw(s.hostId); return h ? h.name : 'server'; };
+  handle('scan:run', async ({ sessionId, sudo }) => {
+    const res = await scanner.scan(sessionId, { sudo: !!sudo });
+    res.hostName = hostNameOf(sessionId);
+    emit('scan:event', { type: 'end', id: require('crypto').randomUUID(), hostName: res.hostName, score: res.score, label: res.label, counts: res.counts });
+    return res;
+  });
+  handle('scan:export', async ({ result, hostName }) => {
+    if (!result || !Array.isArray(result.findings)) throw new Error('Tidak ada hasil untuk diekspor.');
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Simpan laporan keamanan',
+      defaultPath: path.join(app.getPath('downloads'), `laporan-keamanan-${String(hostName || 'server').replace(/[^\w.-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.md`),
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, toMarkdown(result, hostName), { mode: 0o600 });
+    return r.filePath;
+  });
+
+  // --- notifikasi ---
+  handle('notify:categories', () => Object.entries(CATEGORIES).map(([id, c]) => ({ id, setting: c.setting, label: c.label })));
+  handle('notify:test', () => ({ shown: notifier.test(), supported: notifier.supported() }));
 
   // --- CI/CD (workflow GitHub Actions) ---
   handle('ci:stacks', () => STACKS);
@@ -353,6 +475,16 @@ if (!app.requestSingleInstanceLock()) {
     dbm = new DbManager({ store, ssh, emit });
     streams = new StreamManager({ ssh, emit });
     redis = new RedisManager({ store, ssh });
+    syncer = new SyncManager({ ssh, emit });
+    releases = new ReleaseManager({ ssh, emit });
+    envman = new EnvManager({ ssh });
+    scanner = new ScanManager({ ssh });
+    notifier = new Notifier({
+      Notification,
+      getSettings: () => store.getSettings(),
+      isFocused: () => !!(win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized()),
+      onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } },
+    });
     github = new GitHub({ store, onLoginResult: (r) => emit('github:login-result', r) });
     registerIpc();
     buildMenu();
