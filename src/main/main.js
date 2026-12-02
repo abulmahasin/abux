@@ -21,6 +21,10 @@ const { ReleaseManager } = require('./releases');
 const { EnvManager } = require('./env-manager');
 const { ScanManager, toMarkdown } = require('./security-scan');
 const { Notifier, fromEvent, CATEGORIES } = require('./notify');
+const { BackupScheduler } = require('./db-backup');
+const { CronManager } = require('./cron-manager');
+const { ServiceManager } = require('./services');
+const { FleetManager } = require('./fleet');
 
 let win = null;
 let store;
@@ -35,6 +39,10 @@ let releases;
 let envman;
 let scanner;
 let notifier;
+let bkp;
+let cronm;
+let svcm;
+let fleet;
 const sessionHosts = new Map(); // sessionId -> nama host (untuk notifikasi koneksi terputus)
 
 function hookNotify(channel, payload) {
@@ -340,6 +348,35 @@ function registerIpc() {
     return r.filePath;
   });
 
+  // --- cadangan database terjadwal ---
+  handle('bkp:list', () => bkp.list());
+  handle('bkp:save', (input) => { const j = bkp.save(input); return bkp.list().find((x) => x.id === j.id); });
+  handle('bkp:remove', (id) => bkp.remove(id));
+  handle('bkp:run', (id) => { bkp.runNow(id).catch(() => {}); return true; });
+  handle('bkp:files', (id) => bkp.files(id));
+  handle('bkp:pick-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pilih folder tujuan cadangan', properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+  handle('bkp:reveal', ({ id, name }) => {
+    const f = bkp.files(id).find((x) => x.name === name);
+    if (!f) throw new Error('Berkas tidak ditemukan.');
+    shell.showItemInFolder(f.path);
+    return true;
+  });
+
+  // --- cron & service systemd ---
+  handle('cron:read', ({ sessionId }) => cronm.read(sessionId));
+  handle('cron:save', ({ sessionId, text, expectedHash }) => cronm.save(sessionId, text, { expectedHash }));
+  handle('svc:list', ({ sessionId }) => svcm.list(sessionId));
+  handle('svc:action', (o) => svcm.action(o.sessionId, o));
+  handle('svc:status', ({ sessionId, unit, sudo }) => svcm.status(sessionId, unit, !!sudo));
+  handle('svc:logs', ({ sessionId, unit, lines, sudo }) => svcm.logs(sessionId, unit, { lines, sudo: !!sudo }));
+
+  // --- dashboard semua server ---
+  handle('fleet:list', () => fleet.list());
+  handle('fleet:refresh', ({ ids } = {}) => fleet.refresh(ids, { onResult: (hostId, result) => emit('fleet:event', { hostId, result }) }));
+
   // --- notifikasi ---
   handle('notify:categories', () => Object.entries(CATEGORIES).map(([id, c]) => ({ id, setting: c.setting, label: c.label })));
   handle('notify:test', () => ({ shown: notifier.test(), supported: notifier.supported() }));
@@ -479,6 +516,10 @@ if (!app.requestSingleInstanceLock()) {
     releases = new ReleaseManager({ ssh, emit });
     envman = new EnvManager({ ssh });
     scanner = new ScanManager({ ssh });
+    cronm = new CronManager({ ssh });
+    svcm = new ServiceManager({ ssh });
+    fleet = new FleetManager({ store, ssh });
+    bkp = new BackupScheduler({ store, ssh, dbm, emit });
     notifier = new Notifier({
       Notification,
       getSettings: () => store.getSettings(),
@@ -489,12 +530,13 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     buildMenu();
     createWindow();
+    bkp.start();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
   });
 
-  app.on('before-quit', () => { if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (ssh) ssh.closeAll(); });
+  app.on('before-quit', () => { if (bkp) bkp.stop(); if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (ssh) ssh.closeAll(); });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

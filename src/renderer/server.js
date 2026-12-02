@@ -30,7 +30,7 @@
   function renderSidebar(body) {
     const q = App.state.filter.toLowerCase();
     if (!App.state.hosts.length) { body.append(h('div', { class: 'empty' }, h('b', {}, 'Belum ada host'), 'Tambahkan host SSH dulu, lalu pantau server dan kelola Docker di sini.')); return; }
-    body.append(h('div', { class: 'db-note', style: { margin: '8px 10px' } }, 'Pilih host untuk membuka Monitor, Docker, Log, Sinkron, Rilis, .env, dan Keamanan. Abux menyambung otomatis bila belum tersambung.'));
+    body.append(h('div', { class: 'db-note', style: { margin: '8px 10px' } }, 'Pilih host untuk membuka Monitor, Docker, Log, Sinkron, Rilis, .env, Keamanan, Cadangan DB, Jadwal (cron), dan Layanan. Abux menyambung otomatis bila belum tersambung.'));
     for (const x of App.state.hosts.filter((x) => !q || x.name.toLowerCase().includes(q) || x.hostname.toLowerCase().includes(q))) {
       body.append(h('div', { class: 'item', tabindex: '0', role: 'button', onclick: () => openHost(x), onkeydown: (e) => { if (e.key === 'Enter') openHost(x); } },
         h('span', { class: 'icon', style: { color: 'var(--accent)' } }, icon('activity')),

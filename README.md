@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/abulmahasin/abux/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/abulmahasin/abux/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Versi" src="https://img.shields.io/badge/versi-1.3.0-2563eb" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-1.4.0-2563eb" />
   <a href="LICENSE"><img alt="Lisensi MIT" src="https://img.shields.io/badge/lisensi-MIT-22c55e" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-64748b" />
   <img alt="Dibangun dengan Electron" src="https://img.shields.io/badge/Electron-ssh2%20%C2%B7%20xterm.js-475569" />
@@ -41,6 +41,8 @@ Abux menyatukan semuanya dalam satu aplikasi desktop yang dibuat untuk **pengemb
 | Edit `.env` lewat `nano`, salah ketik, tidak ada cadangan | Pengelola `.env`: nilai rahasia disamarkan, **cadangan otomatis** tiap simpan |
 | Port database terbuka demi bisa diakses | Database dan Redis diakses lewat **terowongan SSH**; port tidak perlu dibuka |
 | Tidak tahu server sudah aman atau belum | **Pemindai keamanan** hanya-baca dengan skor dan saran perbaikan |
+| Lupa mencadangkan database sampai data hilang | **Cadangan terjadwal** ke komputer Anda, diverifikasi dan dirapikan otomatis |
+| Server banyak, harus dicek satu per satu | **Dashboard** kesehatan semua server dalam satu layar |
 | Pekerjaan panjang, harus menatap layar | **Notifikasi desktop** saat deploy, sinkron, atau ekspor selesai |
 
 Semua rahasia (password, private key, token) disimpan terenkripsi oleh sistem operasi dan **tidak pernah dikirim ke lapisan antarmuka**. Tidak ada akun Abux, tidak ada telemetri.
@@ -70,6 +72,20 @@ Variabel tampil sebagai tabel, nilai `PASSWORD`, `KEY`, `TOKEN`, dan `SECRET` di
 Satu klik memeriksa konfigurasi SSH, port yang terbuka, firewall, pembaruan tertunda, akun berisiko, percobaan login gagal, dan izin berkas web. **Hanya membaca**, tidak ada yang dipasang atau diubah. Hasilnya skor, temuan terurut dari yang terparah dengan saran perbaikan, dan laporan Markdown untuk diarsipkan.
 
 <p align="center"><img src="docs/screenshots/keamanan.png" alt="Pemindai keamanan" width="860" /></p>
+
+### Dashboard semua server
+
+Satu layar berisi kesehatan setiap host: CPU, RAM, disk, beban, uptime, pembaruan tertunda, dan service yang gagal. Kartu bermasalah naik ke paling atas, dan klik kartu langsung membuka panel server itu. Pemeriksaan hanya-baca, berjalan paralel di latar belakang, dan menyegarkan diri tiap 5 menit.
+
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="Dashboard semua server" width="860" /></p>
+
+### Cadangan database terjadwal
+
+Atur sekali (harian, mingguan, atau per jam) dan Abux mengekspor database ke folder di komputer Anda lewat terowongan SSH. Setiap cadangan **diverifikasi** (berkas gzip dibaca sampai habis dan harus berakhir dengan penanda selesai), cadangan lama dipangkas, jadwal yang terlewat dijalankan saat Abux dibuka lagi, dan Anda mendapat notifikasi desktop bila selesai atau gagal. Cadangan berjalan selama Abux terbuka.
+
+### Jadwal cron dan layanan, tanpa menghafal sintaks
+
+Editor crontab menerjemahkan `0 2 * * 1-5` menjadi "Senin–Jumat pukul 02:00" dan menampilkan waktu jalan berikutnya menurut jam server. Komentar dan variabel Anda dipertahankan, crontab dicadangkan sebelum diubah, dan perubahan orang lain tidak tertimpa. Tab Layanan menampilkan service systemd (yang gagal di paling atas) lengkap dengan start, stop, restart, dan log; service penting seperti SSH dilindungi agar Anda tidak terkunci keluar.
 
 ### Pindah server tanpa drama
 
@@ -106,6 +122,8 @@ Ekspor seluruh database (struktur, data, view, foreign key) ke berkas `.sql` ata
 - Docker: daftar container, start/stop/restart, log langsung, `docker compose` per proyek
 - Penampil log Laravel, Nginx, syslog, dan journalctl dengan pencarian, filter level, dan mode live
 - Pengelola `.env` dan pemindai keamanan (lihat di atas)
+- **Jadwal (cron)** dan **Layanan (systemd)**: editor crontab dengan deskripsi bahasa biasa; start/stop/restart/enable service, status, dan log
+- **Dashboard semua server** dan **cadangan database terjadwal** (lihat di atas)
 
 **GitHub**
 - Login Device Flow (tanpa menyimpan password), daftar repo, `git clone` ke terminal aktif, tambah SSH key akun, deploy key per repo
@@ -125,7 +143,7 @@ Abux dirancang agar aman secara bawaan, bukan sebagai tambahan:
 - **Verifikasi host key (TOFU)** dengan **peringatan keras bila host key berubah**; tidak ada `StrictHostKeyChecking=no`.
 - **Tanpa telemetri, tanpa akun**: koneksi keluar hanya ke server Anda, ke GitHub bila Anda login, dan ke GitHub Releases bila Anda menekan "Periksa pembaruan".
 - **Pengaman operasi berbahaya**: pratinjau sebelum sinkron, konfirmasi dengan mengetik nama saat menimpa data, perintah destruktif database diblokir pada impor, penghapusan hanya bila dicentang.
-- **Teruji**: lebih dari 90 tes otomatis, termasuk uji pada database MariaDB dan server SSH sungguhan, dengan git sungguhan untuk rilis dan rollback.
+- **Teruji**: lebih dari 110 tes otomatis, termasuk uji pada database MariaDB dan server SSH sungguhan, dengan git sungguhan untuk rilis dan rollback.
 
 Menemukan celah? Lihat [SECURITY.md](SECURITY.md).
 
@@ -209,7 +227,7 @@ Tanpa keyring (gnome-keyring / kwallet), Electron hanya menyamarkan rahasia, buk
 
 ```bash
 npm run check   # sintaks semua berkas JS
-npm test        # e2e + database + server + fitur
+npm test        # e2e + database + server + fitur + operasi
 ```
 
 Tes berjalan terhadap server SSH tiruan dan, bila tersedia di mesin, MariaDB/MySQL, Redis, dan git sungguhan: vault, TOFU host key, autentikasi, shell, exec, SFTP, jump host, mesin deploy (sukses, gagal, batal, timeout, rollback), ekspor/impor database, sinkron folder, rilis dan rollback, pengelola `.env`, pemindai keamanan, dan notifikasi.
@@ -217,13 +235,13 @@ Tes berjalan terhadap server SSH tiruan dan, bila tersedia di mesin, MariaDB/MyS
 ```
 src/main/        proses utama: store (vault), keys, ssh-manager, github, deploy, db-manager, db-dump,
                  redis-*, server-tools, workflow, ci-setup, backup, updater, sync, releases,
-                 env-manager, security-scan, notify, IPC
+                 env-manager, security-scan, notify, db-backup, cron-manager, services, fleet, IPC
 src/preload.js   jembatan terbatas ke renderer
 src/renderer/    antarmuka (index.html, styles.css, ui.js, app.js, deploy.js, db.js, dbdump.js, server.js,
-                 syncpanel.js, release.js, envpanel.js, secscan.js, redis.js, editor.js, cicd.js,
+                 syncpanel.js, release.js, envpanel.js, secscan.js, backups.js, cronpanel.js, servicespanel.js, fleet.js, redis.js, editor.js, cicd.js,
                  logview.js, help.js, help-content.js)
-src/shared/      kode yang dipakai main dan renderer (env-util.js)
-test/            e2e.js, db.js, server.js, features.js
+src/shared/      kode yang dipakai main dan renderer (env-util.js, cron-util.js)
+test/            e2e.js, db.js, server.js, features.js, ops.js
 docs/            tangkapan layar
 build/           ikon aplikasi
 scripts/         build-mac.sh, check.js
@@ -232,7 +250,7 @@ scripts/         build-mac.sh, check.js
 
 ## Rencana
 
-Ide yang sedang dipertimbangkan: manajer cron dan service (systemd), firewall (ufw) dan SSL (Let's Encrypt), cadangan database terjadwal, perintah massal ke banyak server, serta dukungan PostgreSQL. Punya usul? Buka [issue](https://github.com/abulmahasin/abux/issues).
+Ide yang sedang dipertimbangkan: firewall (ufw) dan SSL (Let's Encrypt), perintah massal ke banyak server, serta dukungan PostgreSQL. Punya usul? Buka [issue](https://github.com/abulmahasin/abux/issues).
 
 ## Kontribusi dan lisensi
 

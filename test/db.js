@@ -15,6 +15,7 @@ const { Store } = require('../src/main/store');
 const { SSHManager } = require('../src/main/ssh-manager');
 const { DbManager } = require('../src/main/db-manager');
 const { splitStatements, classify } = require('../src/main/sql-util');
+const { BackupScheduler } = require('../src/main/db-backup');
 
 let passed = 0;
 async function test(name, fn) {
@@ -401,6 +402,26 @@ const fakeCrypto = {
       assert.strictEqual(dbm.active().length, 0);
       assert.ok(events.some(([c, p]) => c === 'db:event' && p.type === 'closed' && p.dbSessionId === s.id));
       await assert.rejects(dbm.connect({ connId: rw.id, sshSessionId: 'ssh1' }), (e) => /tidak aktif|Sesi/i.test(e.message));
+    });
+
+    await test('cadangan terjadwal: dijalankan sungguhan lewat SSH latar belakang + terowongan ke MariaDB, berkas valid, sesi dibersihkan, DB tak tersisa', async () => {
+      const bkFolder = path.join(tmp, 'bk');
+      const bkp = new BackupScheduler({ store, ssh, dbm, emit: (c, p) => events.push([c, p]), tickMs: 1e9 });
+      const job = bkp.save({ name: 'Toko Harian', connId: rw.id, database: 'shop', folder: bkFolder, freq: 'daily', time: '03:00', keep: 2 });
+      const before = ssh.sessions.size;
+      for (let i = 0; i < 3; i++) { await bkp.runNow(job.id); await sleep(1100); }
+      assert.strictEqual(ssh.sessions.size, before, 'sesi SSH latar belakang ditutup');
+      assert.strictEqual(dbm.active().length, 0, 'sesi DB khusus ditutup');
+      const files = fs.readdirSync(bkFolder);
+      assert.strictEqual(files.length, 2, 'keep=2 → ' + files.join(','));
+      assert.ok(files.every((f) => /^Toko_Harian-\d{8}-\d{6}\.sql\.gz$/.test(f)));
+      const sum = await dbm.scanSqlFile(path.join(bkFolder, files.sort().pop()));
+      assert.ok(sum.tablesCreated.includes('customers') && sum.inserts > 0 && sum.gzip);
+      const info = bkp.list()[0]; assert.ok(info.lastResult.ok && info.fileCount === 2 && info.history.length === 3);
+      const bad = bkp.save({ id: job.id, name: 'Toko Harian', connId: rw.id, database: 'tidak_ada_db', folder: bkFolder, freq: 'daily', time: '03:00', keep: 2 });
+      await assert.rejects(bkp.runNow(bad.id));
+      assert.strictEqual(fs.readdirSync(bkFolder).length, 2, 'gagal tidak mengubah cadangan yang ada');
+      assert.ok(!bkp.list()[0].lastResult.ok && bkp.list()[0].lastResult.error);
     });
 
     ssh.closeAll();

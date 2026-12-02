@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada Abux dicatat di sini.
 
+## 1.4.0
+
+- Server → tab **Cadangan DB**: ekspor database terjadwal (per jam/harian/mingguan) ke folder di komputer Anda lewat terowongan SSH, dengan verifikasi berkas (gzip utuh + penanda akhir), pembersihan cadangan lama (simpan N terakhir), jadwal terlewat dijalankan satu kali saat Abux dibuka, dan notifikasi bila selesai atau gagal. Berjalan di latar belakang tanpa dialog; hanya ke host yang host key-nya sudah dikenal.
+- Server → tab **Jadwal**: editor crontab pengguna dengan terjemahan jadwal ke bahasa biasa, waktu jalan berikutnya menurut jam server, nonaktifkan tanpa menghapus, komentar dan variabel dipertahankan, cadangan otomatis sebelum simpan, dan deteksi perubahan oleh orang lain.
+- Server → tab **Layanan**: daftar service systemd (yang gagal di atas), start/stop/restart, aktifkan/nonaktifkan saat boot, status dan log `journalctl`; service penting (SSH, jaringan, systemd-*) dilindungi agar tidak terkunci keluar.
+- **Dashboard semua server**: satu layar kesehatan semua host (CPU, RAM, disk, beban, uptime, pembaruan tertunda, service gagal) dengan status Sehat/Perhatian/Kritis, pemeriksaan hanya-baca paralel, dan penyegaran otomatis tiap 5 menit.
+- Bantuan: topik baru Cadangan database terjadwal, Jadwal (cron), Layanan (systemd), Dashboard semua server.
+- Internal: koneksi latar belakang (`knownOnly`) tidak pernah memunculkan dialog host key; sesi database khusus (`dedicated`) tidak berbagi dengan UI.
+
 ## 1.3.0
 
 - Server → tab **Sinkron**: sinkronisasi folder lokal ⇄ server (satu arah/dua arah) dengan pratinjau aksi, pengecualian, profil, penghapusan hanya bila diminta, unggah atomik, dan pembatalan.

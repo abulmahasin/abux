@@ -143,9 +143,9 @@ class DbManager {
     }
   }
 
-  async connect({ connId, sshSessionId, password }) {
+  async connect({ connId, sshSessionId, password, dedicated = false }) {
     if (!this.store.getDbConnRaw(connId)) throw new DbError('Koneksi database tidak ditemukan.', 'NO_CONN');
-    const existing = [...this.sessions.values()].find((s) => s.connId === connId && !s.closed);
+    const existing = dedicated ? null : [...this.sessions.values()].find((s) => s.connId === connId && !s.closed);
     if (existing) return this._info(existing);
     const p = this._params({ connId, password });
     const conn = await this._open(p, sshSessionId);

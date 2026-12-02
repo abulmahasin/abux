@@ -34,6 +34,8 @@ window.UI = (() => {
     history: '<path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l3 2"/>',
     down: '<path d="M12 5v14M5 12l7 7 7-7"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.500"/><rect x="14" y="3" width="7" height="7" rx="1.500"/><rect x="3" y="14" width="7" height="7" rx="1.500"/><rect x="14" y="14" width="7" height="7" rx="1.500"/>',
     activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     redis: '<path d="M12 3l9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500l9 4.500 9-4.500"/>',
     docker: '<path d="M3 12h4v-3H3zM8 12h4V9H8zM13 12h4V9h-4zM8 8h4V5H8zM2 14c1 5 5 6 9 6 6 0 9-3 10-8-1-.5-3-.5-4 .5"/>',

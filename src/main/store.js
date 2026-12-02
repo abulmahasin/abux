@@ -61,6 +61,7 @@ class Store {
       deployRuns: [],
       dbConns: [],
       redisConns: [],
+      backupJobs: [],
       github: { clientId: '', user: null, tokenEnc: null },
     };
   }

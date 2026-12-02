@@ -484,3 +484,45 @@ table.grid tbody tr.sel td { background: rgba(59, 130, 246, 0.18); }
 .sev-critical { border-left-color: #ef4444; } .sev-high { border-left-color: #f97316; } .sev-medium { border-left-color: #f59e0b; }
 .sev-low { border-left-color: #60a5fa; } .sev-info { border-left-color: #64748b; } .sev-ok { border-left-color: #22c55e; }
 .scan-chip.sev-critical { color: #fca5a5; } .scan-chip.sev-high { color: #fdba74; } .scan-chip.sev-medium { color: #fcd34d; } .scan-chip.sev-ok { color: #86efac; }
+
+/* ---- Cadangan DB, Jadwal (cron), Layanan, Dashboard ---- */
+.bk-list, .cron-list, .svc-list { display: flex; flex-direction: column; gap: 8px; }
+.bk-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.bk-card.off { opacity: 0.6; }
+.bk-top, .bk-row, .bk-file { display: flex; align-items: center; gap: 8px; }
+.bk-top .grow, .bk-row .grow, .bk-file .grow, .svc-row .grow, .cron-row .grow, .fl-head .grow { flex: 1; min-width: 0; }
+.bk-ok { color: #86efac; font-size: 12px; } .bk-bad { color: #fca5a5; font-size: 12px; word-break: break-word; }
+.bk-files { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding: 6px 8px; background: var(--bg); border-radius: 6px; }
+.bk-file { font-size: 12px; }
+.cron-row, .svc-row { display: flex; align-items: center; gap: 10px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.cron-row.off { opacity: 0.55; } .cron-row.bad, .svc-row.failed { border-color: rgba(239, 68, 68, 0.5); }
+.cron-cmd { font-size: 12px; color: var(--muted); word-break: break-all; margin: 2px 0; }
+.cron-desc { padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-weight: 600; margin: 4px 0; }
+.cron-desc.bad { color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); font-weight: 400; }
+.cron-others pre, .cron-raw { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0 0; white-space: pre-wrap; font-size: 12px; }
+.cron-others summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.svc-row .badge { margin-left: 6px; }
+.fl-sumbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.fl-sum { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); }
+.fl-sum.s-ok { color: #86efac; } .fl-sum.s-warn { color: #fcd34d; } .fl-sum.s-crit { color: #fca5a5; }
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.fl-card { background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid #4b5563; border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+.fl-card:hover, .fl-card:focus-visible { border-color: var(--accent); outline: none; }
+.fl-card.st-ok { border-left-color: var(--ok); } .fl-card.st-warn { border-left-color: var(--warn); }
+.fl-card.st-crit, .fl-card.st-offline, .fl-card.st-error { border-left-color: var(--danger); }
+.fl-head { display: flex; align-items: center; gap: 8px; }
+.fl-meter-top { display: flex; justify-content: space-between; font-size: 12px; }
+.fl-meter.m-warn .bar i { background: #f59e0b; } .fl-meter.m-crit .bar i { background: #ef4444; }
+.fl-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.fl-chip.c-warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); } .fl-chip.c-crit { color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); }
+.badge.st-ok { color: #86efac; } .badge.st-warn { color: #fcd34d; } .badge.st-crit, .badge.st-offline, .badge.st-error { color: #fca5a5; }
+.fl-time { font-size: 11px; }
+.srv-bar input[type=search], .svc-list input { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; outline: none; color: var(--text); }
+.cron-row input[type=checkbox], .bk-top input[type=checkbox] { flex: none; }
+.srv-bar textarea, .modal textarea.mono { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--text); outline: none; }
+
+/* tab Server makin banyak: jangan menimpa judul */
+.db-head .db-title { flex: none; white-space: nowrap; }
+.db-head .db-tabs { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; height: auto; }
+.dot.amber { background: #f59e0b; }
+.db-head .db-tabs button { padding: 9px 9px; white-space: nowrap; flex: none; }

@@ -594,6 +594,84 @@
       ],
     },
     {
+      id: 'cadangan-db', group: 'Server', title: 'Cadangan database terjadwal',
+      summary: 'Ekspor database otomatis ke komputer Anda (harian, mingguan, atau per jam), diverifikasi, dan dibersihkan sendiri.',
+      blocks: [
+        ['p', 'Tab **Cadangan DB** (panel Server) membuat jadwal ekspor database. Pada waktunya Abux menyambung ke server di latar belakang, mengekspor database lewat terowongan SSH ke folder yang Anda pilih **di komputer ini**, memeriksa berkasnya, lalu menghapus cadangan terlama.'],
+        ['ol', [
+          'Buat koneksi database untuk host itu di panel **Database** dan **simpan passwordnya**.',
+          'Buka panel Server > host > tab **Cadangan DB** > **Jadwal baru**.',
+          'Isi nama, pilih koneksi dan database, pilih folder tujuan, atur kapan (jam, hari) dan berapa cadangan yang disimpan.',
+          'Klik **Jalankan sekarang** sekali untuk memastikan semuanya berjalan.',
+        ]],
+        ['table', ['Hal', 'Perilaku'], [
+          ['Verifikasi', 'Berkas gzip dibaca sampai habis dan harus berakhir dengan penanda selesai; cadangan yang rusak dibuang dan dianggap gagal.'],
+          ['Penyimpanan', 'Hanya N cadangan terakhir milik jadwal itu yang disimpan. Berkas lain di folder yang sama tidak disentuh.'],
+          ['Jadwal terlewat', 'Bila Abux tertutup saat waktunya tiba, cadangan dijalankan satu kali saat Abux dibuka lagi.'],
+          ['Hasil', 'Notifikasi desktop saat selesai atau gagal (kategori "Ekspor, impor, dan cadangan database").'],
+        ]],
+        ['warn', 'Cadangan hanya berjalan **selama Abux terbuka** dan komputer menyala. Untuk server yang harus dicadangkan 24 jam tanpa bergantung pada komputer Anda, pakai cron di server (tab Jadwal). Syarat lain: host key server sudah dikenal (pernah tersambung sekali) dan password host serta database tersimpan; bila tidak, cadangan gagal dengan pesan yang jelas, bukan menampilkan dialog.'],
+        ['tip', 'Simpan folder tujuan di cloud sync (iCloud, Dropbox) atau disk eksternal supaya cadangan tidak hanya ada di satu tempat.'],
+      ],
+    },
+    {
+      id: 'cron', group: 'Server', title: 'Jadwal (cron)',
+      summary: 'Kelola crontab di server dengan editor yang menjelaskan jadwal dalam bahasa biasa.',
+      blocks: [
+        ['p', 'Tab **Jadwal** menampilkan crontab pengguna yang Anda pakai untuk login. Setiap pekerjaan ditampilkan dengan terjemahan jadwalnya ("Setiap hari pukul 02:00"), perintah, dan waktu jalan berikutnya menurut jam server.'],
+        ['ul', [
+          '**Pekerjaan baru**: ketik jadwal atau pilih dari contoh. Deskripsi dan tiga waktu berikutnya muncul seketika; jadwal yang salah ditolak dengan alasannya.',
+          'Kotak centang menonaktifkan pekerjaan tanpa menghapusnya (disimpan sebagai komentar `#abux-off`).',
+          'Perubahan **baru dikirim** saat Anda menekan **Simpan ke server**. Sebelumnya, crontab lama dicadangkan ke `~/.abux-crontab-bak/` di server (10 terakhir disimpan).',
+          'Variabel (`MAILTO=...`) dan komentar Anda dipertahankan persis seperti semula.',
+          'Bila orang lain mengubah crontab saat Anda mengedit, penyimpanan ditolak agar perubahan mereka tidak tertimpa.',
+        ]],
+        ['table', ['Ekspresi', 'Artinya'], [
+          ['*/5 * * * *', 'Setiap 5 menit'],
+          ['0 2 * * *', 'Setiap hari pukul 02:00'],
+          ['0 8 * * 1-5', 'Senin–Jumat pukul 08:00'],
+          ['0 0 1 * *', 'Tanggal 1 tiap bulan'],
+          ['@reboot', 'Setiap kali server menyala'],
+        ]],
+        ['tip', 'Untuk Laravel, pekerjaan yang diperlukan hanya satu: `* * * * * cd /var/www/app && php artisan schedule:run >> /dev/null 2>&1`.'],
+        ['warn', 'Hanya crontab pengguna login. Crontab root dan `/etc/cron.d` tidak diubah dari sini. Cron memakai shell sederhana: pakai path lengkap untuk program.'],
+      ],
+    },
+    {
+      id: 'layanan', group: 'Server', title: 'Layanan (systemd)',
+      summary: 'Lihat, nyalakan, matikan, dan restart service di server, termasuk status dan lognya.',
+      blocks: [
+        ['p', 'Tab **Layanan** menampilkan semua service systemd. Yang **gagal** selalu di atas, lalu yang berjalan, lalu yang mati. Gunakan kotak cari dan filter untuk mempersempit.'],
+        ['ul', [
+          '**Restart / Start / Stop**: stop dan restart meminta konfirmasi.',
+          '**Aktifkan saat boot / Nonaktifkan**: menentukan apakah service menyala otomatis setelah server restart (tidak menghentikan yang sedang berjalan).',
+          '**Log**: status singkat ditambah log `journalctl` terbaru (100 sampai 1000 baris).',
+          'Pada server non-root, centang **sudo** (kanan atas) agar aksi bisa dijalankan; butuh sudo tanpa password.',
+        ]],
+        ['warn', 'Service penting (SSH, jaringan, systemd-*, dbus) tidak bisa dihentikan atau dinonaktifkan dari Abux, supaya Anda tidak mengunci diri dari server. Restart tetap diizinkan dengan peringatan. Bila memang perlu, lakukan lewat terminal.'],
+        ['tip', 'Service yang gagal setelah deploy? Buka Log-nya; pesan galat terakhir biasanya langsung menunjuk penyebabnya.'],
+      ],
+    },
+    {
+      id: 'dashboard', group: 'Server', title: 'Dashboard semua server',
+      summary: 'Satu layar berisi kesehatan semua host: CPU, RAM, disk, beban, pembaruan, dan service gagal.',
+      blocks: [
+        ['p', 'Buka ikon **Dashboard** di bilah kiri lalu **Buka dashboard**. Setiap host menjadi satu kartu dengan status **Sehat**, **Perhatian**, atau **Kritis** beserta alasannya. Kartu bermasalah diurutkan paling atas; klik kartu untuk membuka panel server host itu.'],
+        ['table', ['Ukuran', 'Perhatian / Kritis'], [
+          ['Disk /', '85% / 95%'],
+          ['RAM terpakai', '90% / 95%'],
+          ['Beban (per core)', '1,2 / 2'],
+          ['Lainnya', 'Service gagal, perlu restart server (perhatian); pembaruan tertunda (info)'],
+        ]],
+        ['ul', [
+          'Abux menyambung ke tiap host di latar belakang, menjalankan satu pemeriksaan **hanya-baca** (sekitar 1 detik), lalu menutup sambungan. Maksimal 4 host diperiksa bersamaan.',
+          'Diperbarui otomatis tiap 5 menit selama dashboard terbuka, atau klik **Periksa semua**.',
+          'Host yang belum bisa dipantau diberi alasan: **Butuh kredensial** (password/passphrase belum tersimpan), **Host key belum dikenal** (sambungkan sekali secara manual, tersedia tombolnya), atau **Tidak terjangkau**.',
+        ]],
+        ['warn', 'Angka pembaruan tertunda berasal dari cache apt terakhir (tanpa `apt update`), dan hanya tersedia untuk Debian/Ubuntu. Di distro lain bagian itu dikosongkan.'],
+      ],
+    },
+    {
       id: 'cadangan', group: 'Lanjutan', title: 'Cadangan, sinkronisasi & pembaruan',
       summary: 'Pindahkan pengaturan ke komputer lain dan periksa versi baru.',
       blocks: [

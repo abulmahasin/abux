@@ -21,7 +21,8 @@
     { id: 'github', title: 'GitHub', icon: 'github' },
     { id: 'deploy', title: 'Deploy', icon: 'rocket' },
     { id: 'db', title: 'Database', icon: 'database' },
-    { id: 'server', title: 'Server (monitor, Docker, log)', icon: 'activity' },
+    { id: 'fleet', title: 'Dashboard semua server', icon: 'grid' },
+    { id: 'server', title: 'Server (monitor, Docker, log, jadwal, layanan)', icon: 'activity' },
     { id: 'redis', title: 'Redis', icon: 'redis' },
   ];
 
@@ -42,7 +43,7 @@
   };
 
   // Titik kait untuk modul lain (deploy.js)
-  window.AbuxApp = { state, renderBody: () => renderBody(), createSession: (host) => createSession(host) };
+  window.AbuxApp = { state, renderBody: () => renderBody(), createSession: (host) => createSession(host), setView: (v) => setView(v) };
 
   const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, '');
   const activeSession = () => state.sessions.get(state.activeId) || null;
@@ -89,7 +90,7 @@
   }
 
   function renderSidebar() {
-    const titles = { hosts: 'Host', snippets: 'Snippet', keys: 'SSH Keys', github: 'GitHub', deploy: 'Deploy', db: 'Database', server: 'Server', redis: 'Redis', help: 'Bantuan', settings: 'Pengaturan' };
+    const titles = { hosts: 'Host', snippets: 'Snippet', keys: 'SSH Keys', github: 'GitHub', deploy: 'Deploy', db: 'Database', fleet: 'Dashboard', server: 'Server', redis: 'Redis', help: 'Bantuan', settings: 'Pengaturan' };
     $('side-title').textContent = titles[state.view];
     const act = $('side-actions');
     act.replaceChildren();
@@ -121,7 +122,7 @@
   function renderBody() {
     const body = $('side-body');
     body.replaceChildren();
-    const views = { hosts: viewHosts, snippets: viewSnippets, keys: viewKeys, github: viewGithub, deploy: (b) => window.Deploy.renderSidebar(b), db: (b) => window.Db.renderSidebar(b), server: (b) => window.Srv.renderSidebar(b), redis: (b) => window.Redis.renderSidebar(b), help: (b) => window.Help.renderSidebar(b), settings: viewSettings };
+    const views = { hosts: viewHosts, snippets: viewSnippets, keys: viewKeys, github: viewGithub, deploy: (b) => window.Deploy.renderSidebar(b), db: (b) => window.Db.renderSidebar(b), fleet: (b) => window.Fleet.renderSidebar(b), server: (b) => window.Srv.renderSidebar(b), redis: (b) => window.Redis.renderSidebar(b), help: (b) => window.Help.renderSidebar(b), settings: viewSettings };
     views[state.view](body);
   }
 
@@ -572,7 +573,7 @@
         chk('notifyRelease', 'Rilis dan rollback selesai atau gagal'),
         chk('notifySync', 'Sinkronisasi folder selesai'),
         chk('notifyScan', 'Pemindaian keamanan selesai'),
-        chk('notifyDb', 'Ekspor/impor database selesai atau gagal'),
+        chk('notifyDb', 'Ekspor, impor, dan cadangan terjadwal database selesai atau gagal'),
         chk('notifyDisconnect', 'Koneksi server terputus tiba-tiba'),
         h('div', { style: { marginTop: '8px' } }, h('button', { class: 'btn', onclick: guard(async () => { const r = await api.notify.test(); toast(!r.supported ? 'Sistem ini tidak mendukung notifikasi desktop.' : r.shown ? 'Notifikasi tes dikirim.' : 'Notifikasi tidak tampil. Periksa pengaturan notifikasi sistem Anda.', r.shown ? 'ok' : 'err'); }) }, 'Kirim notifikasi tes'))),
       h('div', { class: 'settings-sec', id: 'bk-sec' }, h('h4', {}, 'Cadangan & sinkronisasi'),

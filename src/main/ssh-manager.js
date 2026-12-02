@@ -40,7 +40,7 @@ class SSHManager {
     }
   }
 
-  _verifier(hostname, port, label, state) {
+  _verifier(hostname, port, label, state, knownOnly) {
     return (key, verify) => {
       const fp = sha256Fingerprint(key);
       const id = `${hostname}:${port}`;
@@ -53,6 +53,10 @@ class SSHManager {
             'Jika perubahan ini sah, hapus entri di Pengaturan > Known hosts lalu sambungkan ulang.',
           'HOSTKEY_CHANGED'
         );
+        return verify(false);
+      }
+      if (knownOnly) {
+        state.reason = new AppError('Host key server ini belum dikenal. Sambungkan sekali secara manual dulu untuk memverifikasinya.', 'HOSTKEY_UNKNOWN');
         return verify(false);
       }
       const promptId = crypto.randomUUID();
@@ -105,7 +109,7 @@ class SSHManager {
     return cfg;
   }
 
-  _openClient(host, cfg, sock, verifierOverride) {
+  _openClient(host, cfg, sock, verifierOverride, knownOnly) {
     const client = new Client();
     const state = { reason: null };
     return new Promise((resolve, reject) => {
@@ -120,7 +124,7 @@ class SSHManager {
       client.connect({
         ...cfg,
         ...(sock ? { sock } : {}),
-        hostVerifier: verifierOverride ? verifierOverride(state) : this._verifier(cfg.host, cfg.port, host.name, state),
+        hostVerifier: verifierOverride ? verifierOverride(state) : this._verifier(cfg.host, cfg.port, host.name, state, knownOnly),
       });
     });
   }
@@ -208,7 +212,7 @@ class SSHManager {
   /**
    * Membuka sesi shell interaktif. Resolve setelah shell siap.
    */
-  async connect({ sessionId, hostId, cols = 80, rows = 24, secrets = {} }) {
+  async connect({ sessionId, hostId, cols = 80, rows = 24, secrets = {}, knownOnly = false }) {
     const host = this.store.getHostRaw(hostId);
     if (!host) throw new AppError('Host tidak ditemukan.', 'NO_HOST');
     if (this.sessions.has(sessionId)) throw new AppError('Sesi sudah ada.', 'DUP');
@@ -221,12 +225,12 @@ class SSHManager {
       if (host.jumpHostId) {
         const jh = this.store.getHostRaw(host.jumpHostId);
         if (!jh) throw new AppError('Jump host tidak ditemukan.', 'NO_HOST');
-        jump = await this._openClient(jh, this._buildCfg(jh));
+        jump = await this._openClient(jh, this._buildCfg(jh), null, undefined, knownOnly);
         sock = await new Promise((res, rej) =>
           jump.forwardOut('127.0.0.1', 0, host.hostname, host.port || 22, (e, s) => (e ? rej(e) : res(s)))
         );
       }
-      client = await this._openClient(host, cfg, sock);
+      client = await this._openClient(host, cfg, sock, undefined, knownOnly);
     } catch (e) {
       if (jump) jump.end();
       throw this._friendly(e);

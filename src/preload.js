@@ -129,6 +129,31 @@ contextBridge.exposeInMainWorld('native', {
     run: (o) => call('scan:run', o),
     exportReport: (o) => call('scan:export', o),
   },
+  dbBackup: {
+    list: () => call('bkp:list'),
+    save: (o) => call('bkp:save', o),
+    remove: (id) => call('bkp:remove', id),
+    run: (id) => call('bkp:run', id),
+    files: (id) => call('bkp:files', id),
+    pickFolder: () => call('bkp:pick-folder'),
+    reveal: (o) => call('bkp:reveal', o),
+    onEvent: (cb) => listen('backup:event', cb),
+  },
+  cron: {
+    read: (o) => call('cron:read', o),
+    save: (o) => call('cron:save', o),
+  },
+  services: {
+    list: (o) => call('svc:list', o),
+    action: (o) => call('svc:action', o),
+    status: (o) => call('svc:status', o),
+    logs: (o) => call('svc:logs', o),
+  },
+  fleet: {
+    list: () => call('fleet:list'),
+    refresh: (o) => call('fleet:refresh', o || {}),
+    onEvent: (cb) => listen('fleet:event', cb),
+  },
   notify: {
     categories: () => call('notify:categories'),
     test: () => call('notify:test'),

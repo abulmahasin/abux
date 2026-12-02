@@ -10,7 +10,7 @@ const CATEGORIES = {
   release: { setting: 'notifyRelease', label: 'Rilis & rollback' },
   sync: { setting: 'notifySync', label: 'Sinkronisasi folder' },
   scan: { setting: 'notifyScan', label: 'Pemindaian keamanan' },
-  db: { setting: 'notifyDb', label: 'Ekspor/impor database' },
+  db: { setting: 'notifyDb', label: 'Ekspor, impor, dan cadangan database' },
   disconnect: { setting: 'notifyDisconnect', label: 'Koneksi server terputus' },
 };
 
@@ -91,6 +91,12 @@ function fromEvent(channel, p) {
     if (p.canceled) return null;
     if (p.error) return { category: 'db', title: `${kind} database GAGAL`, body: p.database || '', key: 'db:' + p.jobId };
     return { category: 'db', title: `${kind} database selesai`, body: p.database || '', key: 'db:' + p.jobId };
+  }
+  if (channel === 'backup:event' && p.type === 'end' && p.result) {
+    const r = p.result;
+    if (!r.ok) return { category: 'db', title: 'Cadangan database GAGAL', body: `${p.name}: ${r.error}`, key: 'bkp:' + p.jobId + ':' + r.at };
+    const mb = r.size >= 1048576 ? (r.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(r.size / 1024)) + ' KB';
+    return { category: 'db', title: 'Cadangan database selesai', body: `${p.name} · ${mb}`, key: 'bkp:' + p.jobId + ':' + r.at };
   }
   if (channel === 'ssh:closed' && p.hostName && /terputus|ditutup oleh server/i.test(p.reason || '')) {
     return { category: 'disconnect', title: 'Koneksi server terputus', body: `${p.hostName}: ${p.reason}`, key: 'disc:' + p.sessionId };
