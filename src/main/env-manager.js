@@ -22,7 +22,7 @@ function checkPath(p) {
   return s;
 }
 const dirOf = (p) => p.slice(0, p.lastIndexOf('/')) || '/';
-const stamp = () => { const d = new Date(); const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
+const stamp = (offsetSec = 0) => { const d = new Date(Date.now() + offsetSec * 1000); const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
 
 class EnvManager {
   constructor({ ssh }) { this.ssh = ssh; }
@@ -63,7 +63,10 @@ class EnvManager {
       // konflik dicek SEBELUM membuat cadangan agar tidak membuang cadangan lama percuma
       const cur = await this.ssh.sftpReadText(sessionId, p).catch(() => null);
       if (cur && !overwrite && expectedMtime != null && cur.mtime !== expectedMtime) throw new EnvError('Berkas di server berubah sejak Anda membukanya. Muat ulang, atau timpa dengan sengaja.', 'CONFLICT');
-      backup = `${p}.abux-bak-${stamp()}`;
+      // nama cadangan per detik: bila sudah dipakai (dua simpan dalam detik yang sama), pakai detik berikutnya agar tidak menimpa
+      const taken = new Set((await this.backups(sessionId, p)).map((b) => b.name));
+      let off = 0; while (taken.has(`${p.split('/').pop()}.abux-bak-${stamp(off)}`) && off < 120) off++;
+      backup = `${p}.abux-bak-${stamp(off)}`;
       const r = await this.ssh.exec(sessionId, `cp -p -- ${shq(p)} ${shq(backup)} && chmod 600 -- ${shq(backup)}`);
       if (r.code !== 0) throw new EnvError('Gagal membuat cadangan, penyimpanan dibatalkan: ' + (r.stderr.trim() || 'kode ' + r.code), 'BACKUP_FAILED');
     }

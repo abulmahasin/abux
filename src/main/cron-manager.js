@@ -54,7 +54,7 @@ class CronManager {
     const cur = await this.read(sessionId);
     if (expectedHash && cur.hash !== expectedHash) throw new CronError('Crontab di server berubah sejak Anda membukanya. Muat ulang dulu agar perubahan orang lain tidak tertimpa.', 'CONFLICT');
     const dir = '"$HOME/.abux-crontab-bak"';
-    const bak = `${dir}/crontab-${stamp()}`;
+    const bak = `${dir}/crontab-${stamp()}-${Math.random().toString(36).slice(2, 5)}`;
     const b64Old = Buffer.from(cur.text).toString('base64');
     const b64New = Buffer.from(normalize(text)).toString('base64');
     const cmd = `umask 077; mkdir -p ${dir} && printf %s ${shq(b64Old)} | base64 -d > ${bak} && `
