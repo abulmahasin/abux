@@ -27,9 +27,9 @@ jobs:
           sudo ln -sf /usr/sbin/mariadbd /usr/local/bin/mariadbd
       - run: npm ci
       - run: npm run check
-      - name: Tes lengkap (Linux: MariaDB, Redis, server sungguhan)
+      - name: "Tes lengkap (Linux, dengan MariaDB, Redis, server sungguhan)"
         if: runner.os == 'Linux'
         run: npm test
-      - name: Tes portabel (macOS/Windows: tanpa database dan /proc)
+      - name: "Tes portabel (macOS dan Windows, tanpa database dan proc)"
         if: runner.os != 'Linux'
         run: npm run test:portable
