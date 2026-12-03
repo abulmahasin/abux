@@ -11,6 +11,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test:portable": "node test/e2e.js && node test/features.js && node test/ops.js",
     "test": "node test/e2e.js && node test/db.js && node test/server.js && node test/features.js && node test/ops.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
