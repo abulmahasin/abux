@@ -167,7 +167,13 @@ contextBridge.exposeInMainWorld('native', {
     exportTo: (passphrase) => call('backup:export', { passphrase }),
     importFrom: (passphrase) => call('backup:import', { passphrase }),
   },
-  update: { check: () => call('update:check') },
+  update: {
+    check: () => call('update:check'),
+    download: () => call('update:download'),
+    cancel: () => call('update:cancel'),
+    install: () => call('update:install'),
+    onEvent: (cb) => listen('update:event', cb),
+  },
   redis: {
     conns: () => call('redis:conns-list'),
     saveConn: (o) => call('redis:conns-save', o),

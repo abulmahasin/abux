@@ -15,7 +15,7 @@ const { RedisManager } = require('./redis-manager');
 const { provisionCi } = require('./ci-setup');
 const { generateWorkflow, STACKS } = require('./workflow');
 const backup = require('./backup');
-const { checkForUpdate } = require('./updater');
+const { checkForUpdate, downloadUpdate, installAction, DEFAULT_REPO } = require('./updater');
 const { SyncManager, DEFAULT_EXCLUDES } = require('./sync');
 const { ReleaseManager } = require('./releases');
 const { EnvManager } = require('./env-manager');
@@ -39,6 +39,22 @@ let releases;
 let envman;
 let scanner;
 let notifier;
+let lastUpdate = null;
+let lastDownload = null;
+let updateAbort = null;
+const updateRepo = () => (store.getSettings().updateRepo || '').trim() || DEFAULT_REPO;
+async function doUpdateCheck() {
+  const r = await checkForUpdate({ repo: updateRepo(), current: app.getVersion(), platform: process.platform, arch: process.arch });
+  lastUpdate = r;
+  return r;
+}
+async function autoUpdateCheck() {
+  try {
+    if (!store.getSettings().updateAutoCheck) return;
+    const r = await doUpdateCheck();
+    if (!r.upToDate) emit('update:event', { type: 'available', latest: r.latest, current: r.current });
+  } catch (_) { /* diam: pemeriksaan otomatis tidak boleh mengganggu */ }
+}
 let bkp;
 let cronm;
 let svcm;
@@ -405,7 +421,28 @@ function registerIpc() {
     const parsed = backup.parseBackup(fs.readFileSync(r.filePaths[0], 'utf8'), passphrase);
     return backup.applyBackup(store, parsed);
   });
-  handle('update:check', () => checkForUpdate({ repo: store.getSettings().updateRepo, current: app.getVersion(), platform: process.platform, arch: process.arch }));
+  handle('update:check', () => doUpdateCheck());
+  handle('update:download', async () => {
+    if (updateAbort) throw new Error('Unduhan sedang berjalan.');
+    if (!lastUpdate || !lastUpdate.asset) throw new Error('Periksa pembaruan dulu.');
+    updateAbort = new AbortController();
+    try {
+      const r = await downloadUpdate({ asset: lastUpdate.asset, repo: updateRepo(), dir: path.join(app.getPath('downloads'), 'Abux-update'), signal: updateAbort.signal, onProgress: (p) => emit('update:event', { type: 'progress', ...p }) });
+      lastDownload = r.path;
+      return { name: path.basename(r.path), size: r.size, sha256: r.sha256, action: installAction(process.platform, r.path) };
+    } finally { updateAbort = null; }
+  });
+  handle('update:cancel', () => { if (updateAbort) updateAbort.abort(); return true; });
+  handle('update:install', async () => {
+    if (!lastDownload || !fs.existsSync(lastDownload)) throw new Error('Berkas pembaruan tidak ditemukan. Unduh ulang.');
+    const act = installAction(process.platform, lastDownload);
+    if (act === 'open') { const err = await shell.openPath(lastDownload); if (err) throw new Error(err); }
+    else {
+      if (process.platform === 'linux' && /\.appimage$/i.test(lastDownload)) { try { fs.chmodSync(lastDownload, 0o755); } catch (_) { /* abaikan */ } }
+      shell.showItemInFolder(lastDownload);
+    }
+    return { action: act };
+  });
 
   // --- redis ---
   handle('redis:conns-list', () => store.listRedisConns());
@@ -531,6 +568,8 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     createWindow();
     bkp.start();
+    setTimeout(autoUpdateCheck, 10000).unref?.();
+    setInterval(autoUpdateCheck, 24 * 3600 * 1000).unref?.();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

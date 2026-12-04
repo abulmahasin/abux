@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS = {
   ctrlCCopiesSelection: true,
   confirmMultilinePaste: true,
   updateRepo: '',
+  updateAutoCheck: false,
   notifyEnabled: true,
   notifyOnlyUnfocused: true,
   notifyDeploy: true,

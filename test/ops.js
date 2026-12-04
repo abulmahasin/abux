@@ -14,6 +14,8 @@ const { CronManager, hashOf } = require('../src/main/cron-manager');
 const svc = require('../src/main/services');
 const fleetLib = require('../src/main/fleet');
 const { fromEvent } = require('../src/main/notify');
+const upd = require('../src/main/updater');
+const crypto = require('crypto');
 const { startLocalSsh } = require('./helpers/localssh');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'abux-ops-'));
@@ -246,6 +248,54 @@ getty@.service enabled enabled`;
     const empty = fleetLib.parseSnapshot('OS=Foo\nUPDATES=\nCPU=\n');
     assert.strictEqual(empty.mem, null); assert.strictEqual(empty.disk, null); assert.strictEqual(empty.updates, null); assert.strictEqual(fleetLib.assess(empty).status, 'ok');
     assert.strictEqual(fleetLib.classifyError({ code: 'NEEDS_SECRET' }).status, 'nocred'); assert.strictEqual(fleetLib.classifyError({ code: 'HOSTKEY_UNKNOWN', message: 'm' }).status, 'unverified'); assert.strictEqual(fleetLib.classifyError(new Error('ECONNREFUSED')).status, 'offline'); assert.strictEqual(fleetLib.classifyError({ code: 'HOSTKEY_CHANGED', message: 'm' }).status, 'error');
+  });
+
+  // =============== pembaruan aplikasi: unduh + verifikasi ===============
+  const REPO = 'acme/abux';
+  const payload = Buffer.from('ini isi installer palsu '.repeat(5000));
+  const sha = crypto.createHash('sha256').update(payload).digest('hex');
+  const asset = (o = {}) => ({ name: 'Abux-9.9.9-win-x64.exe', url: `https://github.com/${REPO}/releases/download/v9.9.9/Abux-9.9.9-win-x64.exe`, size: payload.length, sha256: sha, ...o });
+  const okFetch = (buf = payload, status = 200) => async () => new Response(status === 200 ? buf : 'x', { status, headers: { 'content-length': String(buf.length) } });
+
+  await test('pembaruan: digest dan SHA256SUMS dibaca; aset checksum tidak dipilih sebagai installer', async () => {
+    assert.strictEqual(upd.parseDigest('sha256:' + sha.toUpperCase()), sha); assert.strictEqual(upd.parseDigest('md5:abc'), null); assert.strictEqual(upd.parseDigest(undefined), null);
+    const sums = `${sha}  Abux-9.9.9-win-x64.exe\n${'a'.repeat(64)} *Abux-9.9.9-linux-x64.AppImage\n`;
+    assert.strictEqual(upd.findSum(sums, 'Abux-9.9.9-win-x64.exe'), sha); assert.strictEqual(upd.findSum(sums, 'Abux-9.9.9-linux-x64.AppImage'), 'a'.repeat(64)); assert.strictEqual(upd.findSum(sums, 'tidak-ada.exe'), null);
+    const a = asset();
+    const rel = { tag_name: 'v9.9.9', html_url: `https://github.com/${REPO}/releases/tag/v9.9.9`, assets: [{ name: 'SHA256SUMS.txt', browser_download_url: `https://github.com/${REPO}/releases/download/v9.9.9/SHA256SUMS.txt` }, { name: a.name, browser_download_url: a.url, size: a.size }] };
+    const f = async (url) => (url.endsWith('SHA256SUMS.txt') ? new Response(sums) : new Response(JSON.stringify(rel), { status: 200 }));
+    const r = await upd.checkForUpdate({ repo: REPO, current: '1.0.0', platform: 'win32', arch: 'x64', fetchImpl: f });
+    assert.strictEqual(r.asset.sha256, sha); assert.strictEqual(r.asset.name, a.name);
+    rel.assets[1].digest = 'sha256:' + 'b'.repeat(64);
+    assert.strictEqual((await upd.checkForUpdate({ repo: REPO, current: '1.0.0', platform: 'win32', arch: 'x64', fetchImpl: f })).asset.sha256, 'b'.repeat(64), 'digest API didahulukan');
+    rel.assets = [rel.assets[1]]; delete rel.assets[0].digest;
+    assert.strictEqual((await upd.checkForUpdate({ repo: REPO, current: '1.0.0', platform: 'win32', arch: 'x64', fetchImpl: f })).asset.sha256, null, 'tanpa digest dan tanpa SHA256SUMS → tidak ada hash');
+    assert.strictEqual(upd.installAction('win32', 'a.exe'), 'open'); assert.strictEqual(upd.installAction('darwin', 'a.dmg'), 'open'); assert.strictEqual(upd.installAction('linux', 'a.AppImage'), 'reveal'); assert.strictEqual(upd.installAction('darwin', 'a.zip'), 'reveal');
+  });
+
+  await test('pembaruan: unduhan cocok → berkas ada, tanpa sisa .part, progres dilaporkan', async () => {
+    const dir = path.join(tmp, 'upd1'); const prog = [];
+    const r = await upd.downloadUpdate({ asset: asset(), repo: REPO, dir, fetchImpl: okFetch(), onProgress: (p) => prog.push(p) });
+    assert.strictEqual(fs.readFileSync(r.path).length, payload.length); assert.strictEqual(r.sha256, sha);
+    assert.deepStrictEqual(fs.readdirSync(dir), ['Abux-9.9.9-win-x64.exe']);
+    assert.ok(prog.length >= 1 && prog[prog.length - 1].received === payload.length);
+  });
+
+  await test('pembaruan: ditolak dan tanpa sisa untuk checksum salah, tanpa checksum, URL asing, nama jahat, HTTP galat, terlalu besar, terputus, dibatalkan', async () => {
+    const dir = path.join(tmp, 'upd2');
+    const left = () => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+    await rejects(() => upd.downloadUpdate({ asset: asset({ sha256: 'c'.repeat(64) }), repo: REPO, dir, fetchImpl: okFetch() }), /TIDAK cocok/); assert.deepStrictEqual(left(), []);
+    let e = await rejects(() => upd.downloadUpdate({ asset: asset({ sha256: null }), repo: REPO, dir, fetchImpl: okFetch() }), /checksum/i); assert.strictEqual(e.code, 'NO_HASH');
+    e = await rejects(() => upd.downloadUpdate({ asset: asset({ sha256: 'xyz' }), repo: REPO, dir, fetchImpl: okFetch() })); assert.strictEqual(e.code, 'NO_HASH');
+    for (const url of ['https://evil.com/a.exe', `https://github.com/lain/abux/releases/download/v1/Abux-9.9.9-win-x64.exe`, `http://github.com/${REPO}/releases/download/v1/a.exe`, `https://github.com/${REPO}/archive/main.zip`]) { e = await rejects(() => upd.downloadUpdate({ asset: asset({ url }), repo: REPO, dir, fetchImpl: okFetch() })); assert.strictEqual(e.code, 'BAD_URL', url); }
+    for (const name of ['../../evil.exe', 'a b.exe', 'x.sh', 'a/b.exe', '.exe', 'Abux.exe;rm']) { e = await rejects(() => upd.downloadUpdate({ asset: asset({ name }), repo: REPO, dir, fetchImpl: okFetch() })); assert.ok(['BAD_NAME', 'BAD_URL'].includes(e.code), name + ' ' + e.code); }
+    e = await rejects(() => upd.downloadUpdate({ asset: asset(), repo: REPO, dir, fetchImpl: okFetch(payload, 404) })); assert.strictEqual(e.code, 'HTTP');
+    e = await rejects(() => upd.downloadUpdate({ asset: asset({ size: upd.MAX_DOWNLOAD + 1 }), repo: REPO, dir, fetchImpl: async () => new Response('x', { headers: { 'content-length': String(upd.MAX_DOWNLOAD + 1) } }) })); assert.strictEqual(e.code, 'TOO_BIG');
+    const cut = async () => new Response(new ReadableStream({ start(c) { c.enqueue(payload.subarray(0, 1000)); }, pull(c) { c.error(new Error('koneksi putus')); } }));
+    e = await rejects(() => upd.downloadUpdate({ asset: asset(), repo: REPO, dir, fetchImpl: cut })); assert.strictEqual(e.code, 'NETWORK'); assert.deepStrictEqual(left(), [], 'terputus tidak meninggalkan .part');
+    const ac = new AbortController();
+    const slow = async () => new Response(new ReadableStream({ start(c) { c.enqueue(payload.subarray(0, 100)); ac.abort(); c.enqueue(payload.subarray(100, 200)); c.close(); } }));
+    e = await rejects(() => upd.downloadUpdate({ asset: asset(), repo: REPO, dir, fetchImpl: slow, signal: ac.signal })); assert.strictEqual(e.code, 'ABORTED'); assert.deepStrictEqual(left(), []);
   });
 
   // =============== lewat SSH sungguhan (server tiruan menjalankan sh lokal) ===============

@@ -519,24 +519,53 @@
     } catch (e) { toast(errMsg(e), 'err'); }
   }
   function updateSection() {
-    const repo = h('input', { class: 'mono', placeholder: 'akunmu/abux', value: state.settings.updateRepo || '' });
+    const repo = h('input', { class: 'mono', placeholder: 'abulmahasin/abux (bawaan)', value: state.settings.updateRepo || '' });
     const out = h('div', { class: 'db-note', hidden: true });
     repo.addEventListener('change', () => saveSettings({ updateRepo: repo.value.trim() }));
+    const auto = h('input', { type: 'checkbox', checked: !!state.settings.updateAutoCheck });
+    auto.addEventListener('change', () => saveSettings({ updateAutoCheck: auto.checked }));
+    const mb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+    let off = null;
+
+    async function download(r, box) {
+      const bar = h('div', { class: 'bar', style: { margin: '6px 0' } }, h('i', { style: { width: '0%' } }));
+      const label = h('div', { class: 'sub' }, 'Mengunduh…');
+      const cancel = h('button', { class: 'btn small', onclick: () => api.update.cancel() }, 'Batal');
+      box.replaceChildren(bar, label, cancel);
+      if (off) off();
+      off = api.update.onEvent((ev) => { if (ev.type === 'progress') { const pct = ev.total ? Math.round((ev.received / ev.total) * 100) : 0; bar.firstChild.style.width = pct + '%'; label.textContent = `Mengunduh… ${mb(ev.received)}${ev.total ? ' / ' + mb(ev.total) + ' (' + pct + '%)' : ''}`; } });
+      try {
+        const d = await api.update.download();
+        box.replaceChildren(
+          h('div', { class: 'db-note ok', style: { margin: 0 } }, `✓ Terunduh dan checksum SHA-256 cocok (${mb(d.size)}).`),
+          h('div', { class: 'sub mono', style: { wordBreak: 'break-all', margin: '4px 0' } }, 'SHA-256: ' + d.sha256),
+          h('button', { class: 'btn primary small', onclick: async () => { try { await api.update.install(); toast(d.action === 'open' ? 'Installer dibuka. Ikuti langkahnya, lalu tutup Abux.' : 'Berkas ditampilkan di folder. Pasang manual.', 'ok'); } catch (e) { toast(errMsg(e), 'err'); } } }, d.action === 'open' ? 'Buka installer' : 'Tampilkan di folder'));
+      } catch (e) {
+        box.replaceChildren(h('div', { class: 'db-note err', style: { margin: 0 } }, errMsg(e)), h('button', { class: 'btn small', style: { marginTop: '6px' }, onclick: () => download(r, box) }, 'Coba lagi'));
+      } finally { if (off) { off(); off = null; } }
+    }
+
     const check = async () => {
-      state.settings.updateRepo = repo.value.trim();
-      try { await api.settings.set({ updateRepo: state.settings.updateRepo }); } catch (e) { toast(errMsg(e), 'err'); return; }
       out.hidden = false; out.className = 'db-note'; out.textContent = 'Memeriksa…';
       try {
         const r = await api.update.check();
         out.replaceChildren();
         if (r.upToDate) { out.className = 'db-note ok'; out.textContent = r.latest ? `Anda sudah memakai versi terbaru (v${r.current}).` : (r.note || 'Tidak ada rilis.'); return; }
-        out.className = 'db-note'; out.append(h('div', {}, h('b', {}, `Versi baru tersedia: v${r.latest}`), ` (Anda: v${r.current})`), r.notes ? h('pre', { class: 'mono', style: { whiteSpace: 'pre-wrap', maxHeight: '140px', overflow: 'auto', margin: '6px 0' } }, r.notes) : null,
-          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, r.asset ? h('button', { class: 'btn primary small', onclick: () => api.app.openExternal(r.asset.url) }, 'Unduh ' + r.asset.name) : null, h('button', { class: 'btn small', onclick: () => api.app.openExternal(r.page) }, 'Halaman rilis')),
-          h('div', { class: 'sub', style: { marginTop: '6px' } }, 'Aplikasi belum ditandatangani Apple, jadi pembaruan dipasang manual: unduh, buka, seret ke Applications (lihat panduan).'));
+        out.className = 'db-note';
+        const box = h('div', {});
+        out.append(h('div', {}, h('b', {}, `Versi baru tersedia: v${r.latest}`), ` (Anda: v${r.current})`),
+          r.notes ? h('pre', { class: 'mono', style: { whiteSpace: 'pre-wrap', maxHeight: '140px', overflow: 'auto', margin: '6px 0' } }, r.notes) : null, box,
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' } },
+            r.asset && r.asset.sha256 ? h('button', { class: 'btn primary small', onclick: () => download(r, box) }, icon('download'), `Unduh dan verifikasi (${r.asset.name})`) : null,
+            h('button', { class: 'btn small', onclick: () => api.app.openExternal(r.page) }, 'Halaman rilis')),
+          h('div', { class: 'sub', style: { marginTop: '6px' } }, r.asset && r.asset.sha256
+            ? 'Abux mengunduh dari rilis GitHub, memeriksa SHA-256, lalu membuka installer. Aplikasi belum ditandatangani, jadi macOS/Windows mungkin meminta Anda menyetujui secara manual (lihat panduan).'
+            : 'Rilis ini tidak menyertakan checksum SHA-256 atau berkas untuk sistem Anda, jadi unduh manual dari halaman rilis.'));
       } catch (e) { out.className = 'db-note err'; out.textContent = errMsg(e); }
     };
-    return h('div', {}, h('div', { style: { color: 'var(--muted)', lineHeight: '1.6', marginBottom: '8px' } }, 'Abux memeriksa rilis terbaru di repositori GitHub Anda (hanya membaca halaman rilis; tidak mengunduh atau menjalankan apa pun otomatis).'),
-      field('Repositori rilis', repo, 'Format pemilik/nama, mis. abulmahasin/abux'), h('button', { class: 'btn', onclick: check }, icon('refresh'), 'Periksa pembaruan'), out);
+    return h('div', {}, h('div', { style: { color: 'var(--muted)', lineHeight: '1.6', marginBottom: '8px' } }, 'Abux memeriksa rilis terbaru di GitHub hanya saat Anda menekan tombol (atau, bila Anda aktifkan di bawah, saat dibuka). Unduhan diverifikasi dengan SHA-256 sebelum bisa dibuka; tidak ada yang dipasang otomatis tanpa Anda.'),
+      h('label', { class: 'check', style: { marginBottom: '8px' } }, auto, 'Periksa otomatis saat Abux dibuka (menghubungi GitHub)'),
+      field('Repositori rilis', repo, 'Format pemilik/nama. Kosongkan untuk memakai bawaan (abulmahasin/abux).'), h('button', { class: 'btn', onclick: check }, icon('refresh'), 'Periksa pembaruan'), out);
   }
 
   function viewSettings(body) {
@@ -976,6 +1005,7 @@
     $('welcome-gen-key').addEventListener('click', () => { setView('keys'); generateKeyDialog(); });
 
     api.ssh.onData(({ sessionId, data }) => { const s = state.sessions.get(sessionId); if (s) s.term.write(data); });
+    api.update.onEvent((ev) => { if (ev.type === 'available') toast(`Abux v${ev.latest} tersedia. Buka Pengaturan > Pembaruan aplikasi.`, 'ok'); });
     api.ssh.onClosed(({ sessionId, reason }) => {
       const s = state.sessions.get(sessionId);
       if (!s || s.status === 'closed') return;
