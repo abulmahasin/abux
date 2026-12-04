@@ -5,7 +5,8 @@
   "description": "Abux: klien SSH profesional dengan terminal, SFTP, GitHub, Deploy, dan pengelola database.",
   "main": "src/main/main.js",
   "author": {
-    "name": "Abul Mahasin"
+    "name": "Abul Mahasin",
+    "email": "abulmahasin@users.noreply.github.com"
   },
   "license": "MIT",
   "private": true,
