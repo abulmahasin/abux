@@ -27,8 +27,13 @@ function generate({ type = 'ed25519', comment = 'abux', passphrase = '', bits = 
     opts.cipher = 'aes256-ctr';
     opts.rounds = 16;
   }
-  const pair = utils.generateKeyPairSync(type, opts);
-  const parsed = utils.parseKey(pair.public);
+  // Sangat jarang, ssh2 menghasilkan kunci publik yang tidak bisa dibaca lagi (terlihat di CI Windows); ulangi sampai valid.
+  let pair; let parsed;
+  for (let i = 0; i < 4; i++) {
+    pair = utils.generateKeyPairSync(type, opts);
+    try { parsed = utils.parseKey(pair.public); } catch (e) { parsed = e; }
+    if (!(parsed instanceof Error)) break;
+  }
   if (parsed instanceof Error) throw parsed;
   return {
     type,
