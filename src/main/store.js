@@ -63,6 +63,7 @@ class Store {
       dbConns: [],
       redisConns: [],
       backupJobs: [],
+      tunnels: [],
       github: { clientId: '', user: null, tokenEnc: null },
     };
   }
@@ -165,6 +166,7 @@ class Store {
     this.data.deployRuns = this.data.deployRuns.filter((r) => !gone.has(r.pipelineId));
     this.data.dbConns = (this.data.dbConns || []).filter((c) => c.hostId !== id);
     this.data.redisConns = (this.data.redisConns || []).filter((c) => c.hostId !== id);
+    this.data.tunnels = (this.data.tunnels || []).filter((t) => t.hostId !== id);
     this.save();
   }
 

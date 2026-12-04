@@ -137,11 +137,21 @@ contextBridge.exposeInMainWorld('native', {
     files: (id) => call('bkp:files', id),
     pickFolder: () => call('bkp:pick-folder'),
     reveal: (o) => call('bkp:reveal', o),
+    restoreScan: (o) => call('bkp:restore-scan', o),
+    restoreRun: (o) => call('bkp:restore-run', o),
     onEvent: (cb) => listen('backup:event', cb),
   },
   cron: {
     read: (o) => call('cron:read', o),
     save: (o) => call('cron:save', o),
+  },
+  tunnels: {
+    list: (o) => call('tun:list', o || {}),
+    save: (o) => call('tun:save', o),
+    remove: (o) => call('tun:remove', o),
+    start: (o) => call('tun:start', o),
+    stop: (o) => call('tun:stop', o),
+    onEvent: (cb) => listen('tunnel:event', cb),
   },
   services: {
     list: (o) => call('svc:list', o),

@@ -24,6 +24,7 @@ const { Notifier, fromEvent, CATEGORIES } = require('./notify');
 const { BackupScheduler } = require('./db-backup');
 const { CronManager } = require('./cron-manager');
 const { ServiceManager } = require('./services');
+const { TunnelManager } = require('./tunnels');
 const { FleetManager } = require('./fleet');
 
 let win = null;
@@ -58,6 +59,7 @@ async function autoUpdateCheck() {
 let bkp;
 let cronm;
 let svcm;
+let tunnels;
 let fleet;
 const sessionHosts = new Map(); // sessionId -> nama host (untuk notifikasi koneksi terputus)
 
@@ -120,7 +122,7 @@ function registerIpc() {
   // --- hosts ---
   handle('hosts:list', () => store.listHosts());
   handle('hosts:save', (input) => store.saveHost(input));
-  handle('hosts:remove', (id) => store.removeHost(id));
+  handle('hosts:remove', (id) => { if (tunnels) tunnels.removeForHost(id); store.removeHost(id); });
 
   // --- snippets ---
   handle('snippets:list', () => store.listSnippets());
@@ -374,6 +376,25 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { title: 'Pilih folder tujuan cadangan', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
+  const restoreTokens = new Map();
+  handle('bkp:restore-scan', async ({ id, name, jobId }) => {
+    const r = await bkp.scanFile(id, name, (p) => emit('db:progress', { jobId, ...p }));
+    const token = require('crypto').randomUUID();
+    restoreTokens.set(token, { id, name, blocked: r.summary.blocked.length });
+    return { token, name, jobDatabase: (bkp.list().find((j) => j.id === id) || {}).database || '', ...r.summary };
+  });
+  handle('bkp:restore-run', ({ token, database, createDb, stopOnError, jobId }) => {
+    const t = restoreTokens.get(token);
+    if (!t) throw new Error('Periksa berkas dulu sebelum memulihkan.');
+    if (t.blocked) throw new Error('Berkas berisi perintah yang diblokir, tidak bisa dipulihkan.');
+    return (async () => {
+      try {
+        const res = await bkp.restore(t.id, t.name, { database, createDb: !!createDb, stopOnError: stopOnError !== false, jobId });
+        emit('db:event', { type: 'import-end', jobId, database });
+        return res;
+      } catch (e) { emit('db:event', { type: 'import-end', jobId, database, error: e.message, canceled: e.code === 'CANCELED' }); throw e; }
+    })();
+  });
   handle('bkp:reveal', ({ id, name }) => {
     const f = bkp.files(id).find((x) => x.name === name);
     if (!f) throw new Error('Berkas tidak ditemukan.');
@@ -384,6 +405,11 @@ function registerIpc() {
   // --- cron & service systemd ---
   handle('cron:read', ({ sessionId }) => cronm.read(sessionId));
   handle('cron:save', ({ sessionId, text, expectedHash }) => cronm.save(sessionId, text, { expectedHash }));
+  handle('tun:list', ({ hostId }) => tunnels.list(hostId));
+  handle('tun:save', (o) => tunnels.save(o));
+  handle('tun:remove', ({ id }) => tunnels.remove(id));
+  handle('tun:start', ({ id, sessionId }) => tunnels.start(id, sessionId));
+  handle('tun:stop', ({ id }) => ({ stopped: tunnels.stop(id) }));
   handle('svc:list', ({ sessionId }) => svcm.list(sessionId));
   handle('svc:action', (o) => svcm.action(o.sessionId, o));
   handle('svc:status', ({ sessionId, unit, sudo }) => svcm.status(sessionId, unit, !!sudo));
@@ -555,6 +581,7 @@ if (!app.requestSingleInstanceLock()) {
     scanner = new ScanManager({ ssh });
     cronm = new CronManager({ ssh });
     svcm = new ServiceManager({ ssh });
+    tunnels = new TunnelManager({ store, ssh, emit });
     fleet = new FleetManager({ store, ssh });
     bkp = new BackupScheduler({ store, ssh, dbm, emit });
     notifier = new Notifier({
@@ -575,7 +602,7 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  app.on('before-quit', () => { if (bkp) bkp.stop(); if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (ssh) ssh.closeAll(); });
+  app.on('before-quit', () => { if (bkp) bkp.stop(); if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (tunnels) tunnels.stopAll(); if (ssh) ssh.closeAll(); });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

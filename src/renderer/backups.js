@@ -11,6 +11,53 @@
 
   if (api.dbBackup && api.dbBackup.onEvent) api.dbBackup.onEvent((ev) => { if (reload && (ev.type === 'start' || ev.type === 'end')) reload(); });
 
+  /** Pulihkan satu berkas cadangan: periksa isi, pilih tujuan (default database BARU), jalankan di server. */
+  async function restoreDialog(j, f) {
+    const D = window.DbDump;
+    const jobId = D.newJob();
+    const pm = D.progressModal('Memeriksa berkas…', jobId, () => {});
+    let scan;
+    try { scan = await api.dbBackup.restoreScan({ id: j.id, name: f.name, jobId }); } catch (e) { pm.close(); return toast(errMsg(e), 'err'); }
+    pm.close();
+    const d = new Date(); const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const mode = h('select', { 'aria-label': 'Tujuan pemulihan' }, h('option', { value: 'new' }, 'Database BARU (aman, disarankan)'), h('option', { value: 'orig' }, `Timpa database asli: ${j.database}`));
+    const newName = h('input', { type: 'text', class: 'mono', value: `${j.database}_pulih_${ymd}`.replace(/[^\w]+/g, '_').slice(0, 60) });
+    const confirmBox = h('input', { type: 'text', class: 'mono', placeholder: 'ketik nama database asli untuk konfirmasi', autocomplete: 'off', hidden: true });
+    const stop = h('input', { type: 'checkbox', checked: true });
+    const target = () => (mode.value === 'new' ? newName.value.trim() : j.database);
+    const warn = h('div', { class: 'db-note err', hidden: true }, `Tabel di "${j.database}" yang namanya sama dengan isi cadangan akan DIHAPUS beserta datanya lalu diganti isi cadangan. Perubahan setelah waktu cadangan hilang. Pertimbangkan memulihkan ke database baru lalu membandingkan.`);
+    const sync = () => {
+      newName.hidden = mode.value !== 'new'; confirmBox.hidden = warn.hidden = mode.value !== 'orig';
+      const b = [...m.el.querySelectorAll('button')].find((x) => x.textContent === 'Pulihkan');
+      if (b) b.disabled = !(target() && /^\w+$/.test(target()) && (mode.value === 'new' || confirmBox.value.trim() === j.database));
+    };
+    mode.addEventListener('change', sync); newName.addEventListener('input', sync); confirmBox.addEventListener('input', sync);
+    const m = modal({
+      title: 'Pulihkan cadangan', subtitle: f.name, width: 580,
+      body: h('div', {},
+        h('table', { class: 'srv-table' }, h('tbody', {}, [['Ukuran', D.fmtBytes(scan.size) + (scan.gzip ? ' (terkompres)' : '')], ['Tabel', scan.tablesCreated.length], ['Perintah SQL', D.fmtNum(scan.statements)], ['Baris INSERT (perintah)', D.fmtNum(scan.inserts)]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'mono' }, String(v)))))),
+        scan.blocked.length ? h('div', { class: 'db-note err' }, 'Berkas berisi perintah yang diblokir sehingga tidak bisa dipulihkan:\n' + scan.blocked.map((b) => `• ${b.reason}: ${b.sample}`).join('\n')) : '',
+        h('div', { style: { marginTop: '8px' } }), field('Tujuan', mode), newName, warn, confirmBox,
+        h('label', { class: 'check', style: { margin: '8px 0' } }, stop, 'Berhenti di galat pertama (disarankan)'),
+        h('div', { class: 'sub' }, 'Butuh koneksi database dengan "Hanya baca" dimatikan. Berjalan lewat SSH latar belakang; server harus sudah dikenal (host key tersimpan).')),
+      buttons: [{ label: 'Batal' }, { label: 'Pulihkan', kind: 'primary', onClick: async () => { go(); } }],
+    });
+    queueMicrotask(() => { sync(); const b = [...m.el.querySelectorAll('button')].find((x) => x.textContent === 'Pulihkan'); if (b && scan.blocked.length) b.disabled = true; });
+    async function go() {
+      const db = target(); const rid = D.newJob(); const orig = mode.value === 'orig';
+      m.close();
+      const p2 = D.progressModal('Memulihkan…', rid, () => api.db.cancelJob(rid).catch(() => {}));
+      try {
+        const r = await api.dbBackup.restoreRun({ token: scan.token, database: db, createDb: !orig, stopOnError: stop.checked, jobId: rid });
+        p2.close();
+        D.resultModal(r.errors.length ? 'Pemulihan selesai dengan galat' : 'Pemulihan selesai', [['Database', r.database], ['Perintah berhasil', D.fmtNum(r.executed)], ['Dilewati', r.skipped], ['Galat', r.errors.length]], r.errors.slice(0, 5).map((x) => `#${x.index}: ${x.message}\n${x.sample}`), !!r.errors.length);
+      } catch (e) {
+        p2.close();
+        D.resultModal('Pemulihan gagal', [['Penyebab', errMsg(e)]], ['Perintah sebelumnya mungkin sudah dijalankan (DDL tidak bisa di-rollback). Pulihkan ke database baru untuk mengulang dengan bersih.'], true);
+      }
+    }
+  }
+
   async function editDialog(P, conns, existing) {
     const j = existing || { name: '', connId: conns[0] && conns[0].id, database: conns[0] ? conns[0].database : '', folder: '', freq: 'daily', time: '02:00', weekday: 1, keep: 7, gzip: true, includeData: true, enabled: true };
     const name = h('input', { type: 'text', value: j.name, placeholder: 'mis. Toko harian', maxlength: '60' });
@@ -79,7 +126,7 @@
           h('div', { class: 'sub' }, `${j.schedule} · simpan ${j.keep} terakhir${j.gzip ? ' · .gz' : ''}${j.includeData ? '' : ' · tanpa data'} · koneksi: ${j.connName || '(dihapus)'}`),
           h('div', { class: 'sub mono', style: { wordBreak: 'break-all' } }, j.folder),
           h('div', { class: 'bk-row' }, status, h('span', { class: 'grow' }), j.enabled && j.next ? h('span', { class: 'sub' }, 'Berikutnya: ' + when(j.next)) : h('span', { class: 'sub' }, 'Nonaktif')),
-          h('div', {}, h('button', { class: 'btn small', onclick: async () => { files.hidden = !files.hidden; if (files.hidden) return; try { const fl = await api.dbBackup.files(j.id); files.replaceChildren(...(fl.length ? fl.map((f) => h('div', { class: 'bk-file' }, h('span', { class: 'mono grow' }, f.name), h('span', { class: 'sub' }, fmtSize(f.size)), h('button', { class: 'btn small', onclick: () => api.dbBackup.reveal({ id: j.id, name: f.name }).catch((e) => toast(errMsg(e), 'err')) }, icon('folder'), 'Tampilkan'))) : [h('div', { class: 'sub' }, 'Belum ada berkas.')])); } catch (e) { files.replaceChildren(h('div', { class: 'db-note err' }, errMsg(e))); } } }, icon('files'), `Berkas (${j.fileCount})`)),
+          h('div', {}, h('button', { class: 'btn small', onclick: async () => { files.hidden = !files.hidden; if (files.hidden) return; try { const fl = await api.dbBackup.files(j.id); files.replaceChildren(...(fl.length ? fl.map((f) => h('div', { class: 'bk-file' }, h('span', { class: 'mono grow' }, f.name), h('span', { class: 'sub' }, fmtSize(f.size)), h('button', { class: 'btn small', onclick: () => api.dbBackup.reveal({ id: j.id, name: f.name }).catch((e) => toast(errMsg(e), 'err')) }, icon('folder'), 'Tampilkan'), h('button', { class: 'btn small', disabled: j.running, onclick: () => restoreDialog(j, f) }, icon('refresh'), 'Pulihkan…'))) : [h('div', { class: 'sub' }, 'Belum ada berkas.')])); } catch (e) { files.replaceChildren(h('div', { class: 'db-note err' }, errMsg(e))); } } }, icon('files'), `Berkas (${j.fileCount})`)),
           files);
       }));
     }

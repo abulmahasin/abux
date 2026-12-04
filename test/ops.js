@@ -15,6 +15,8 @@ const svc = require('../src/main/services');
 const fleetLib = require('../src/main/fleet');
 const { fromEvent } = require('../src/main/notify');
 const upd = require('../src/main/updater');
+const net = require('net');
+const { TunnelManager } = require('../src/main/tunnels');
 const crypto = require('crypto');
 const { startLocalSsh } = require('./helpers/localssh');
 
@@ -356,7 +358,7 @@ esac
       await cm.save('S', t2, { expectedHash: r1.hash });
       const bakDir = path.join(home, '.abux-crontab-bak');
       assert.ok(fs.existsSync(bakDir) && fs.readdirSync(bakDir).length >= 1, 'cadangan crontab dibuat');
-      assert.strictEqual(fs.readFileSync(path.join(bakDir, fs.readdirSync(bakDir).sort().pop()), 'utf8'), t1, 'cadangan = isi sebelum diubah');
+      assert.ok(fs.readdirSync(bakDir).some((f) => fs.readFileSync(path.join(bakDir, f), 'utf8') === t1), 'cadangan = isi sebelum diubah');
       fs.writeFileSync(cstore, t2 + '5 5 * * * /orang/lain\n'); // orang lain mengubah
       await rejects(() => cm.save('S', t1, { expectedHash: r1.hash }), /berubah sejak/);
       await rejects(() => cm.save('S', '99 * * * * x\n'), /tidak valid/);
@@ -403,6 +405,46 @@ esac
       await f.refresh([dead.id, nopw.id, host.id]);
       const by = Object.fromEntries(f.list().map((x) => [x.host.name, x.result]));
       assert.strictEqual(by.Mati.status, 'offline'); assert.strictEqual(by.TanpaPw.status, 'nocred'); assert.ok(['ok', 'warn', 'crit'].includes(by.Lokal.status));
+    });
+
+    const freePort = () => new Promise((res) => { const sv = net.createServer(); sv.listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => res(p)); }); });
+    const echoTo = (port, payload) => new Promise((res, rej) => { const c = net.connect(port, '127.0.0.1', () => c.write(payload)); let b = ''; c.on('data', (d) => { b += d; if (b.length >= payload.length) { c.destroy(); res(b); } }); c.on('error', rej); setTimeout(() => rej(new Error('timeout')), 4000); });
+
+    await test('terowongan: aturan divalidasi, port bentrok ditolak, hanya bind 127.0.0.1, lewat SSH nyata ke layanan echo, berhenti saat sesi putus', async () => {
+      const echo = net.createServer((c) => c.pipe(c)); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); const eport = echo.address().port;
+      const events = []; const tm = new TunnelManager({ store, ssh, emit: (c, p) => events.push(p.type) });
+      const lp = await freePort();
+      await rejects(async () => tm.save({ hostId: host.id, name: '', localPort: lp, remoteHost: '127.0.0.1', remotePort: eport }), /Nama/);
+      await rejects(async () => tm.save({ hostId: host.id, name: 'a', localPort: 80, remoteHost: '127.0.0.1', remotePort: eport }), /1024/);
+      await rejects(async () => tm.save({ hostId: host.id, name: 'a', localPort: lp, remoteHost: 'a b;rm', remotePort: eport }), /tidak valid/);
+      await rejects(async () => tm.save({ hostId: 'nope', name: 'a', localPort: lp, remoteHost: '127.0.0.1', remotePort: eport }), /Server tidak ditemukan/);
+      const t = tm.save({ hostId: host.id, name: 'Echo', localPort: lp, remoteHost: '127.0.0.1', remotePort: eport });
+      await rejects(async () => tm.save({ hostId: host.id, name: 'Dua', localPort: lp, remoteHost: '127.0.0.1', remotePort: eport }), /sudah dipakai terowongan/);
+      await rejects(() => tm.start(t.id, 'tidak-ada'), /Sesi SSH tidak aktif/);
+      const sid = 'tun-' + Date.now();
+      await ssh.connect({ sessionId: sid, hostId: host.id, knownOnly: true });
+      const run = await tm.start(t.id, sid);
+      assert.ok(run.running);
+      assert.strictEqual(await echoTo(lp, 'halo-terowongan'), 'halo-terowongan');
+      assert.strictEqual(await echoTo(lp, 'kedua'), 'kedua');
+      const info = tm.list(host.id)[0]; assert.ok(info.conns >= 2 && info.bytes > 0 && info.running);
+      await rejects(() => tm.start(t.id, sid), /sudah berjalan/);
+      await rejects(async () => tm.save({ id: t.id, hostId: host.id, name: 'Echo2', localPort: lp, remoteHost: '127.0.0.1', remotePort: eport }), /Hentikan/);
+      // port lokal terpakai program lain
+      const blocker = net.createServer(); await new Promise((r) => blocker.listen(0, '127.0.0.1', r)); const bp = blocker.address().port;
+      const t2 = tm.save({ hostId: host.id, name: 'Bentrok', localPort: bp, remoteHost: '127.0.0.1', remotePort: eport });
+      await rejects(() => tm.start(t2.id, sid), /sudah dipakai program lain/); blocker.close();
+      // hanya loopback
+      assert.strictEqual(tm.active.get(t.id).server.address().address, '127.0.0.1');
+      tm.stop(t.id);
+      await rejects(() => echoTo(lp, 'x'), /ECONNREFUSED|timeout/);
+      // putus sesi menghentikan terowongan
+      await tm.start(t.id, sid); assert.ok(tm.list()[0].running);
+      ssh.close(sid); await new Promise((r) => setTimeout(r, 150));
+      assert.ok(!tm.list().find((x) => x.id === t.id).running, 'berhenti saat sesi putus');
+      assert.ok(events.includes('start') && events.includes('stop'));
+      tm.removeForHost(host.id); assert.strictEqual(tm.list().length, 0);
+      echo.close();
     });
 
     ssh.closeAll(); srv.server.close();

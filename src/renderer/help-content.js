@@ -612,6 +612,32 @@
         ]],
         ['warn', 'Cadangan hanya berjalan **selama Abux terbuka** dan komputer menyala. Untuk server yang harus dicadangkan 24 jam tanpa bergantung pada komputer Anda, pakai cron di server (tab Jadwal). Syarat lain: host key server sudah dikenal (pernah tersambung sekali) dan password host serta database tersimpan; bila tidak, cadangan gagal dengan pesan yang jelas, bukan menampilkan dialog.'],
         ['tip', 'Simpan folder tujuan di cloud sync (iCloud, Dropbox) atau disk eksternal supaya cadangan tidak hanya ada di satu tempat.'],
+        ['p', '**Memulihkan:** buka **Berkas** pada jadwal, lalu klik **Pulihkan…** di berkas yang diinginkan. Abux memeriksa isinya dulu (jumlah tabel dan perintah, serta perintah berbahaya yang diblokir), lalu Anda memilih tujuan.'],
+        ['ul', [
+          '**Database BARU** (default, aman): nama otomatis `<db>_pulih_<tanggal>`. Data asli tidak disentuh; bandingkan dulu, lalu pindahkan yang dibutuhkan.',
+          '**Timpa database asli**: tabel bernama sama dihapus dan diganti isi cadangan. Untuk mengaktifkannya Anda harus mengetik nama database asli.',
+          'Butuh koneksi database dengan **Hanya baca dimatikan**. Pemulihan tidak bisa berjalan bersamaan dengan cadangan lain.',
+        ]],
+        ['warn', 'Pemulihan tidak bisa di-rollback (perubahan struktur tabel langsung berlaku). Bila ragu, pulihkan ke database baru.'],
+      ],
+    },
+    {
+      id: 'terowongan', group: 'Server', title: 'Terowongan port (port-forward)',
+      summary: 'Sambungkan program di komputer Anda (DBeaver, browser, dll) ke layanan yang hanya terbuka di server, lewat SSH.',
+      blocks: [
+        ['p', 'Tab **Terowongan** menyimpan aturan seperti `127.0.0.1:13306 → 127.0.0.1:3306`. Saat dimulai, program di komputer ini yang menyambung ke port lokal itu diteruskan lewat SSH ke alamat tujuan seperti dilihat dari server. Cocok untuk database yang tidak dibuka ke internet.'],
+        ['ol', [
+          'Buka panel Server > host > tab **Terowongan** > **Tambah**.',
+          'Pilih layanan (MySQL, PostgreSQL, Redis, ...) atau isi port sendiri; port lokal diusulkan otomatis.',
+          'Klik **Mulai**. Di program Anda sambungkan ke `127.0.0.1` dan port lokal tadi (tombol **Salin** tersedia).',
+        ]],
+        ['table', ['Hal', 'Perilaku'], [
+          ['Keamanan', 'Port lokal hanya dibuka di 127.0.0.1, tidak terlihat dari jaringan. Port 1024–65535.'],
+          ['Port terpakai', 'Bila port lokal dipakai program lain, Abux menolak memulai dengan pesan jelas.'],
+          ['Berhenti', 'Saat Anda klik Hentikan, sesi SSH server putus, atau Abux ditutup.'],
+          ['Batas', 'Maksimal 64 koneksi terbuka per terowongan.'],
+        ]],
+        ['tip', 'Aturan tersimpan per server dan tidak jalan otomatis; mulai lagi setelah menyambung ke server.'],
       ],
     },
     {

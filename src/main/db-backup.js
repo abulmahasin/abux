@@ -141,7 +141,7 @@ class BackupScheduler {
    */
   constructor({ store, ssh, dbm, emit, now = () => new Date(), tickMs = 60000 }) {
     this.store = store; this.ssh = ssh; this.dbm = dbm; this.emit = emit; this.now = now; this.tickMs = tickMs;
-    this.running = new Set(); this.queue = []; this.timer = null; this.busy = false;
+    this.running = new Set(); this.queue = []; this.timer = null; this.busy = false; this.restoring = false;
   }
 
   start() {
@@ -205,6 +205,7 @@ class BackupScheduler {
     const job = this._get(id);
     if (!job) throw new BackupError('Jadwal tidak ditemukan.', 'NOT_FOUND');
     if (this.running.has(id)) throw new BackupError('Cadangan ini sedang berjalan.', 'BUSY');
+    if (this.restoring) throw new BackupError('Pemulihan sedang berjalan. Coba lagi setelah selesai.', 'BUSY');
     this.running.add(id);
     const started = this.now().getTime();
     const t0 = Date.now();
@@ -250,6 +251,43 @@ class BackupScheduler {
     }
     const size = fs.statSync(target).size;
     return { name: path.basename(target), size, pruned: prune(job) };
+  }
+
+  /** Periksa isi berkas cadangan (tanpa menyentuh server): ringkasan tabel, baris, perintah diblokir. */
+  async scanFile(id, name, onProgress) {
+    const job = this._get(id); if (!job) throw new BackupError('Jadwal tidak ditemukan.', 'NOT_FOUND');
+    const f = listBackups(job).find((x) => x.name === name);
+    if (!f) throw new BackupError('Berkas cadangan tidak ditemukan.', 'NOT_FOUND');
+    const summary = await this.dbm.scanSqlFile(f.path, onProgress);
+    return { file: f, summary };
+  }
+
+  /**
+   * Pulihkan berkas cadangan ke database di server lewat SSH latar belakang + sesi DB khusus.
+   * Butuh koneksi baca-tulis; satu pemulihan pada satu waktu; tidak berjalan bersamaan dengan cadangan jadwal itu.
+   */
+  async restore(id, name, { database, createDb = false, stopOnError = true, jobId }) {
+    const job = this._get(id); if (!job) throw new BackupError('Jadwal tidak ditemukan.', 'NOT_FOUND');
+    const f = listBackups(job).find((x) => x.name === name);
+    if (!f) throw new BackupError('Berkas cadangan tidak ditemukan.', 'NOT_FOUND');
+    if (this.restoring) throw new BackupError('Pemulihan lain sedang berjalan.', 'BUSY');
+    if (this.running.has(id)) throw new BackupError('Cadangan untuk jadwal ini sedang berjalan. Tunggu selesai.', 'BUSY');
+    const conn = this.store.getDbConnRaw(job.connId);
+    if (!conn) throw new BackupError('Koneksi database sudah dihapus. Edit jadwal dan pilih koneksi lain.', 'NO_CONN');
+    if (conn.readOnly !== false) throw new BackupError(`Koneksi "${conn.name}" hanya-baca. Matikan "Hanya baca" pada koneksi itu (panel Database) untuk memulihkan data.`, 'READ_ONLY');
+    this.restoring = true;
+    const sessionId = 'bg-' + crypto.randomUUID();
+    let dbId = null;
+    try {
+      await this.ssh.connect({ sessionId, hostId: conn.hostId, knownOnly: true });
+      const info = await this.dbm.connect({ connId: conn.id, sshSessionId: sessionId, dedicated: true });
+      dbId = info.id;
+      return await this.dbm.importSql(dbId, { jobId, filePath: f.path, database, createDb, stopOnError });
+    } finally {
+      this.restoring = false;
+      if (dbId) { try { this.dbm.disconnect(dbId); } catch (_) { /* abaikan */ } }
+      try { this.ssh.close(sessionId); } catch (_) { /* abaikan */ }
+    }
   }
 
   files(id) { const j = this._get(id); if (!j) throw new BackupError('Jadwal tidak ditemukan.', 'NOT_FOUND'); return listBackups(j); }

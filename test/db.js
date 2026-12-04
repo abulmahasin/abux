@@ -424,6 +424,33 @@ const fakeCrypto = {
       assert.ok(!bkp.list()[0].lastResult.ok && bkp.list()[0].lastResult.error);
     });
 
+    await test('pulihkan cadangan: scan, ke database BARU (data sama), tolak koneksi hanya-baca, berkas asing, sistem DB; sesi bersih', async () => {
+      const bkFolder = path.join(tmp, 'bk');
+      const bkp = new BackupScheduler({ store, ssh, dbm, emit: () => {}, tickMs: 1e9 });
+      const job = bkp.save({ name: 'Pulih', connId: rw.id, database: 'shop', folder: path.join(tmp, 'bk2'), freq: 'daily', time: '03:00', keep: 3 });
+      await bkp.runNow(job.id);
+      const f = bkp.files(job.id)[0];
+      const sc = await bkp.scanFile(job.id, f.name);
+      assert.ok(sc.summary.tablesCreated.includes('customers') && !sc.summary.blocked.length);
+      await assert.rejects(bkp.scanFile(job.id, '../../etc/passwd'), (e) => e.code === 'NOT_FOUND');
+      await assert.rejects(bkp.restore(job.id, 'nama-asing.sql.gz', { database: 'x', createDb: true }), (e) => e.code === 'NOT_FOUND');
+      await assert.rejects(bkp.restore(job.id, f.name, { database: 'mysql', createDb: false }), (e) => /sistem|mysql/i.test(e.message));
+      const before = ssh.sessions.size;
+      const r = await bkp.restore(job.id, f.name, { database: 'rt_pulih', createDb: true, stopOnError: true });
+      assert.strictEqual(r.errors.length, 0, JSON.stringify(r.errors));
+      assert.strictEqual(ssh.sessions.size, before); assert.strictEqual(dbm.active().length, 0);
+      await ssh.connect({ sessionId: 'bg-verify', hostId: store.getDbConnRaw(rw.id).hostId, knownOnly: true });
+      const s2 = await dbm.connect({ connId: rw.id, sshSessionId: 'bg-verify' });
+      const a = await dbm.query(s2.id, 'SELECT COUNT(*) AS n FROM customers', { database: 'shop' });
+      const b = await dbm.query(s2.id, 'SELECT COUNT(*) AS n FROM customers', { database: 'rt_pulih' });
+      assert.strictEqual(String(b.results ? b.results[0].rows[0][0] : b.rows[0][0]), String(a.results ? a.results[0].rows[0][0] : a.rows[0][0]));
+      await dbm.query(s2.id, 'DROP DATABASE rt_pulih', { confirmed: true });
+      dbm.disconnect(s2.id); ssh.close('bg-verify');
+      const roJob = bkp.save({ name: 'RO', connId: ro.id, database: 'shop', folder: path.join(tmp, 'bk3'), freq: 'daily', time: '03:00', keep: 3 });
+      fs.mkdirSync(path.join(tmp, 'bk3'), { recursive: true }); fs.writeFileSync(path.join(tmp, 'bk3', 'RO-20260101-010101.sql'), 'SELECT 1;');
+      await assert.rejects(bkp.restore(roJob.id, 'RO-20260101-010101.sql', { database: 'z', createDb: true }), (e) => e.code === 'READ_ONLY');
+    });
+
     ssh.closeAll();
     sshSrv.close();
   } finally {

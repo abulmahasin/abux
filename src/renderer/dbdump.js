@@ -149,5 +149,5 @@
     }
   }
 
-  window.DbDump = { exportDb, importDb };
+  window.DbDump = { exportDb, importDb, progressModal, resultModal, fmtBytes, fmtNum, newJob };
 })();

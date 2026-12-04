@@ -2,6 +2,14 @@
 
 Semua perubahan penting pada Abux dicatat di sini.
 
+## 1.5.0
+
+- **Pembaruan dalam aplikasi**: Pengaturan → Pembaruan memeriksa rilis GitHub (otomatis harian bila diaktifkan), mengunduh installer sesuai sistem operasi, dan memverifikasi SHA-256 sebelum tombol buka aktif. URL dibatasi ke aset rilis repo, ukuran dibatasi, unduhan bisa dibatalkan, dan berkas yang checksum-nya tidak cocok dihapus. Installer dibuka manual (tidak ada pemasangan senyap).
+- **Workflow Release** baru: build macOS, Windows, dan Linux, membuat `SHA256SUMS.txt`, lalu menyiapkan rilis **draft** untuk Anda periksa dulu.
+- Cadangan DB → **Pulihkan…**: periksa isi berkas lalu pulihkan ke database baru (default, aman) atau timpa database asli dengan konfirmasi mengetik nama; butuh koneksi tidak hanya-baca.
+- Server → tab **Terowongan**: aturan port-forward lokal tersimpan per server (127.0.0.1 saja), mulai/hentikan, deteksi port bentrok, berhenti otomatis saat sesi putus.
+- Bantuan: topik Terowongan port, bagian Memulihkan pada Cadangan database.
+
 ## 1.4.0
 
 - Server → tab **Cadangan DB**: ekspor database terjadwal (per jam/harian/mingguan) ke folder di komputer Anda lewat terowongan SSH, dengan verifikasi berkas (gzip utuh + penanda akhir), pembersihan cadangan lama (simpan N terakhir), jadwal terlewat dijalankan satu kali saat Abux dibuka, dan notifikasi bila selesai atau gagal. Berjalan di latar belakang tanpa dialog; hanya ke host yang host key-nya sudah dikenal.
