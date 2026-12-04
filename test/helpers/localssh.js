@@ -18,7 +18,7 @@ function attrsOf(st) {
 
 function startLocalSsh({ env = process.env, root } = {}) {
   const log = [];
-  const server = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+  const server = new Server({ hostKeys: [require('./keygen')().private] }, (client) => {
     client.on('authentication', (ctx) => ctx.accept());
     client.on('ready', () => {
       client.on('tcpip', (accept, reject, info) => {

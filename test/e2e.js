@@ -131,7 +131,7 @@ function startServer({ hostKey, execLog }) {
     assert.strictEqual(store.getSettings().theme, 'midnight');
   });
 
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const hostKey = require('./helpers/keygen')().private;
   const execLog = [];
   const { server, port } = await startServer({ hostKey, execLog });
   const events = [];
@@ -212,7 +212,7 @@ function startServer({ hostKey, execLog }) {
 
   await test('ssh: host key berubah -> HOSTKEY_CHANGED (proteksi MITM)', async () => {
     mgr.closeAll();
-    const second = await startServer({ hostKey: utils.generateKeyPairSync('ed25519').private, execLog: [] });
+    const second = await startServer({ hostKey: require('./helpers/keygen')().private, execLog: [] });
     // Pakai ID known-host yang sama dengan memindahkan entri ke port server kedua.
     const known = store.listKnownHosts()[0];
     store.addKnownHost(`127.0.0.1:${second.port}`, { fingerprint: known.fingerprint, addedAt: Date.now() });
@@ -252,7 +252,7 @@ function startServer({ hostKey, execLog }) {
   });
 
   await test('uji koneksi: host baru tidak ditambahkan ke known hosts; host key berubah terdeteksi', async () => {
-    const other = await startServer({ hostKey: utils.generateKeyPairSync('ed25519').private, execLog: [] });
+    const other = await startServer({ hostKey: require('./helpers/keygen')().private, execLog: [] });
     const khBefore = store.listKnownHosts().length;
     const r = await mgr.testConnection({ hostname: '127.0.0.1', port: other.port, username: 'tester', authType: 'password' }, { password: 'secret' });
     assert.strictEqual(r.ok, true);
@@ -268,7 +268,7 @@ function startServer({ hostKey, execLog }) {
   });
 
   await test('ssh: jump host (ProxyJump) meneruskan koneksi ke target', async () => {
-    const target = await startServer({ hostKey: utils.generateKeyPairSync('ed25519').private, execLog: [] });
+    const target = await startServer({ hostKey: require('./helpers/keygen')().private, execLog: [] });
     const th = store.saveHost({ name: 'Target', hostname: '127.0.0.1', port: target.port, username: 'tester', authType: 'password', password: 'secret', jumpHostId: host.id });
     // Server tiruan tidak mendukung direct-tcpip, jadi cukup pastikan jalur jump dicoba
     // dan error berasal dari forwarding (bukan crash / hang).
@@ -316,7 +316,7 @@ function startServer({ hostKey, execLog }) {
   const REF = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
   const depLog = [];
   const depServer = await new Promise((res) => {
-    const srv = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+    const srv = new Server({ hostKeys: [require('./helpers/keygen')().private] }, (client) => {
       client.on('authentication', (ctx) => ctx.accept());
       client.on('ready', () => client.on('session', (accept) => {
         const s = accept();

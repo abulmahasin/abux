@@ -95,7 +95,7 @@ const fakeCrypto = {
 
     // SSH tiruan dengan direct-tcpip (terowongan sungguhan ke MariaDB)
     const sshSrv = await new Promise((res) => {
-      const srv = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+      const srv = new Server({ hostKeys: [require('./helpers/keygen')().private] }, (client) => {
         client.on('authentication', (ctx) => ctx.accept());
         client.on('ready', () => {
           client.on('session', (accept) => { const s = accept(); s.on('pty', (a) => a()); s.on('shell', (a) => { a(); }); });
