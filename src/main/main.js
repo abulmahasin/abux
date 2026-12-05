@@ -25,6 +25,7 @@ const { BackupScheduler } = require('./db-backup');
 const { CronManager } = require('./cron-manager');
 const { ServiceManager } = require('./services');
 const { TunnelManager } = require('./tunnels');
+const { DemoServer } = require('./demo-server');
 const { FleetManager } = require('./fleet');
 
 let win = null;
@@ -60,6 +61,7 @@ let bkp;
 let cronm;
 let svcm;
 let tunnels;
+let demo;
 let fleet;
 const sessionHosts = new Map(); // sessionId -> nama host (untuk notifikasi koneksi terputus)
 
@@ -405,6 +407,14 @@ function registerIpc() {
   // --- cron & service systemd ---
   handle('cron:read', ({ sessionId }) => cronm.read(sessionId));
   handle('cron:save', ({ sessionId, text, expectedHash }) => cronm.save(sessionId, text, { expectedHash }));
+  handle('demo:start', async () => {
+    if (!demo) demo = new DemoServer({ dir: app.getPath('userData') });
+    const info = await demo.start();
+    const existing = store.data.hosts.find((x) => x.id === store.data.demoHostId);
+    const host = store.saveHost({ id: existing ? existing.id : undefined, name: 'Server Demo (latihan)', group: 'Demo', hostname: '127.0.0.1', port: info.port, username: info.user, authType: 'password', password: info.password });
+    store.data.demoHostId = host.id; store.save();
+    return host;
+  });
   handle('tun:list', ({ hostId }) => tunnels.list(hostId));
   handle('tun:save', (o) => tunnels.save(o));
   handle('tun:remove', ({ id }) => tunnels.remove(id));
@@ -602,7 +612,7 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  app.on('before-quit', () => { if (bkp) bkp.stop(); if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (tunnels) tunnels.stopAll(); if (ssh) ssh.closeAll(); });
+  app.on('before-quit', () => { if (bkp) bkp.stop(); if (dbm) dbm.closeAll(); if (redis) redis.closeAll(); if (streams) streams.stopAll(); if (tunnels) tunnels.stopAll(); if (demo) demo.stop(); if (ssh) ssh.closeAll(); });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

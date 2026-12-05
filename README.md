@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/abulmahasin/abux/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/abulmahasin/abux/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Versi" src="https://img.shields.io/badge/versi-1.5.0-2563eb" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-1.6.0-2563eb" />
   <a href="LICENSE"><img alt="Lisensi MIT" src="https://img.shields.io/badge/lisensi-MIT-22c55e" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-64748b" />
   <img alt="Dibangun dengan Electron" src="https://img.shields.io/badge/Electron-ssh2%20%C2%B7%20xterm.js-475569" />
@@ -122,6 +122,7 @@ Ekspor seluruh database (struktur, data, view, foreign key) ke berkas `.sql` ata
 - Docker: daftar container, start/stop/restart, log langsung, `docker compose` per proyek
 - Penampil log Laravel, Nginx, syslog, dan journalctl dengan pencarian, filter level, dan mode live
 - Pengelola `.env` dan pemindai keamanan (lihat di atas)
+- **Server demo** untuk belajar tanpa server sungguhan (terminal dan berkas, aman)
 - **Pembaruan dalam aplikasi**: Pengaturan → Pembaruan memeriksa rilis GitHub, mengunduh installer dan memverifikasi SHA-256 sebelum bisa dibuka
 - **Pulihkan cadangan database** (default ke database baru) dan **Terowongan port** (port-forward lokal per server)
 - **Jadwal (cron)** dan **Layanan (systemd)**: editor crontab dengan deskripsi bahasa biasa; start/stop/restart/enable service, status, dan log

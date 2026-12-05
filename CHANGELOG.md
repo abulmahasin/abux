@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada Abux dicatat di sini.
 
+## 1.6.0
+
+- **Server demo**: tombol "Coba server demo" (layar awal / daftar host kosong) membuat host latihan yang login otomatis. Server SSH mini berjalan hanya di 127.0.0.1 dan **tidak menjalankan perintah sungguhan**: terminal mendukung perintah dasar (`ls`, `cat`, `cd`, `mkdir`, `touch`, `rm`, `echo`, `uptime`, `free`, `df`, ...) dan tab Berkas (SFTP) bekerja pada folder khusus aplikasi yang terkurung. Fitur yang butuh Linux sungguhan (dashboard, Docker, layanan, cron) belum tersedia di demo.
+- Perbaikan: pembuatan key uji/SSH diulang bila hasil tidak terbaca (tes flaky), paket .deb mendapat email penulis.
+
 ## 1.5.0
 
 - **Pembaruan dalam aplikasi**: Pengaturan → Pembaruan memeriksa rilis GitHub (otomatis harian bila diaktifkan), mengunduh installer sesuai sistem operasi, dan memverifikasi SHA-256 sebelum tombol buka aktif. URL dibatasi ke aset rilis repo, ukuran dibatasi, unduhan bisa dibatalkan, dan berkas yang checksum-nya tidak cocok dihapus. Installer dibuka manual (tidak ada pemasangan senyap).

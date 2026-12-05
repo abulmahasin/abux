@@ -72,7 +72,7 @@ class FleetManager {
   constructor({ store, ssh, now = () => Date.now(), timeoutMs = 45000 }) { this.store = store; this.ssh = ssh; this.now = now; this.timeoutMs = timeoutMs; this.cache = new Map(); this.busy = false; }
 
   list() {
-    return this.store.listHosts().map((h) => ({ host: { id: h.id, name: h.name, hostname: h.hostname, color: h.color || '', group: h.group || '' }, result: this.cache.get(h.id) || null }));
+    return this.store.listHosts().filter((h) => h.id !== this.store.data.demoHostId).map((h) => ({ host: { id: h.id, name: h.name, hostname: h.hostname, color: h.color || '', group: h.group || '' }, result: this.cache.get(h.id) || null }));
   }
 
   async check(hostId) {
@@ -102,7 +102,7 @@ class FleetManager {
 
   /** Periksa beberapa host (bawaan: semua) dengan paralelisme terbatas. */
   async refresh(ids, { concurrency = 4, onResult } = {}) {
-    const all = this.store.listHosts().map((h) => h.id);
+    const all = this.store.listHosts().filter((h) => h.id !== this.store.data.demoHostId).map((h) => h.id);
     const todo = (ids && ids.length ? ids.filter((i) => all.includes(i)) : all).slice();
     const workers = Array.from({ length: Math.min(concurrency, todo.length) }, async () => {
       while (todo.length) {

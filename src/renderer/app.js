@@ -134,7 +134,7 @@
     const q = state.filter.toLowerCase();
     const list = state.hosts.filter((x) => matches(q, x.name, x.hostname, x.username, x.group));
     if (!state.hosts.length) {
-      body.append(emptyState('Belum ada host', 'Tambahkan server pertama Anda untuk mulai.', h('button', { class: 'btn primary', onclick: () => hostEditor() }, 'Tambah host')));
+      body.append(emptyState('Belum ada host', 'Tambahkan server pertama Anda, atau coba dulu server latihan.', h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'center' } }, h('button', { class: 'btn primary', onclick: () => hostEditor() }, 'Tambah host'), h('button', { class: 'btn', onclick: startDemo }, 'Coba server demo'))));
       return;
     }
     if (!list.length) { body.append(emptyState('Tidak ditemukan', 'Coba kata kunci lain.')); return; }
@@ -159,6 +159,13 @@
       }
     }
   }
+
+  const startDemo = guard(async () => {
+    const host = await api.demo.start();
+    await reloadHosts(); renderBody();
+    toast('Server demo siap (login otomatis). Server ini hanya untuk latihan.');
+    openHost(state.hosts.find((x) => x.id === host.id) || host);
+  });
 
   async function deleteHost(x) {
     const ok = await confirmDialog({ title: 'Hapus host?', message: `"${x.name}" akan dihapus beserta password tersimpan. Sesi yang sedang terbuka tidak terpengaruh.`, confirmLabel: 'Hapus', danger: true });
@@ -1001,6 +1008,7 @@
     $('stage').style.background = (THEMES[state.settings.theme] || THEMES.midnight).background;
     $('side-search').addEventListener('input', (e) => { state.filter = e.target.value; renderBody(); });
     $('welcome-new-host').addEventListener('click', () => hostEditor());
+    $('welcome-demo').addEventListener('click', () => startDemo());
     $('welcome-help').addEventListener('click', () => window.Help.open());
     $('welcome-gen-key').addEventListener('click', () => { setView('keys'); generateKeyDialog(); });
 

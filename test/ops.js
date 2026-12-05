@@ -16,6 +16,8 @@ const fleetLib = require('../src/main/fleet');
 const { fromEvent } = require('../src/main/notify');
 const upd = require('../src/main/updater');
 const net = require('net');
+const { DemoServer } = require('../src/main/demo-server');
+const { Client } = require('ssh2');
 const { TunnelManager } = require('../src/main/tunnels');
 const crypto = require('crypto');
 const { startLocalSsh } = require('./helpers/localssh');
@@ -445,6 +447,32 @@ esac
       assert.ok(events.includes('start') && events.includes('stop'));
       tm.removeForHost(host.id); assert.strictEqual(tm.list().length, 0);
       echo.close();
+    });
+
+    await test('server demo: login demo/demo saja, perintah ditafsirkan (bukan sh), berkas terkurung di folder demo, rm ~ ditolak, SFTP', async () => {
+      const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'abux-demo-'));
+      const demo = new DemoServer({ dir: dd });
+      const info = await demo.start();
+      const conn = (password) => new Promise((res, rej) => { const c = new Client(); c.on('ready', () => res(c)); c.on('error', rej); c.connect({ host: '127.0.0.1', port: info.port, username: 'demo', password, readyTimeout: 5000 }); });
+      await assert.rejects(conn('salah'));
+      const c = await conn('demo');
+      const run = (cmd) => new Promise((res, rej) => c.exec(cmd, (e, st) => { if (e) return rej(e); let out = ''; let err = ''; st.on('data', (d) => { out += d; }); st.stderr.on('data', (d) => { err += d; }); st.on('close', (code) => res({ out, err, code })); }));
+      assert.match((await run('pwd')).out, /\/home\/demo/);
+      assert.match((await run('ls')).out, /catatan\.txt/);
+      assert.match((await run('cat catatan.txt')).out, /server demo/i);
+      const bad = await run('curl http://example.com'); assert.strictEqual(bad.code, 127); assert.match(bad.err, /tidak tersedia/);
+      assert.match((await run('ls /etc')).err, /Tidak ada/);   // tidak membaca /etc sungguhan
+      assert.match((await run('cat ../../../../etc/passwd')).err, /Tidak ada/);
+      assert.match((await run('rm -r ~')).err, /menolak|Tidak ada/); assert.ok(fs.existsSync(path.join(dd, 'demo-root', 'home', 'demo', 'catatan.txt')));
+      assert.strictEqual((await run('mkdir percobaan && cd percobaan && touch a.txt && ls')).out.trim(), 'a.txt');
+      assert.ok(fs.existsSync(path.join(dd, 'demo-root', 'home', 'demo', 'percobaan', 'a.txt')));
+      const names = await new Promise((res, rej) => c.sftp((e, sf) => (e ? rej(e) : sf.readdir('/home/demo', (e2, l) => (e2 ? rej(e2) : res(l.map((x) => x.filename)))))));
+      assert.ok(names.includes('catatan.txt') && names.includes('proyek'));
+      const esc = await new Promise((res) => c.sftp((e, sf) => sf.readdir('/../../..', (e2, l) => res(l ? l.map((x) => x.filename) : []))));
+      assert.ok(!esc.includes('etc') && !esc.includes('usr'), 'SFTP tidak keluar dari folder demo');
+      const shellOut = await new Promise((res) => c.shell((e, st) => { let o = ''; st.on('data', (d) => { o += d; if (/\$ $/.test(o) && o.includes('hostname')) { st.end('exit\r'); } }); setTimeout(() => st.write('hostname\r'), 200); st.on('close', () => res(o)); setTimeout(() => res(o), 3000); }));
+      assert.match(shellOut, /server-demo/);
+      c.end(); demo.stop(); fs.rmSync(dd, { recursive: true, force: true });
     });
 
     ssh.closeAll(); srv.server.close();

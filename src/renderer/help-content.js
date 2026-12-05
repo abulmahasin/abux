@@ -622,6 +622,18 @@
       ],
     },
     {
+      id: 'server-demo', group: 'Dasar', title: 'Server demo (latihan)',
+      summary: 'Belajar memakai Abux tanpa server sungguhan.',
+      blocks: [
+        ['p', 'Klik **Coba server demo** di layar awal. Abux membuat host "Server Demo (latihan)" dan langsung menyambung. Server ini berjalan di komputer Anda sendiri (127.0.0.1) dan **tidak menjalankan perintah sungguhan**, jadi aman dicoba.'],
+        ['ul', [
+          'Terminal: `help`, `ls`, `cat catatan.txt`, `cd proyek`, `mkdir`, `touch`, `rm`, `echo`, `uptime`, `free`, `df`.',
+          'Berkas (SFTP): lihat, unggah, ubah, dan hapus berkas contoh. Semuanya terkurung di folder khusus aplikasi.',
+        ]],
+        ['warn', 'Fitur yang butuh Linux sungguhan (dashboard, Docker, layanan, cron, database) tidak tersedia di demo. Untuk itu gunakan server sungguhan atau container Docker.'],
+      ],
+    },
+    {
       id: 'terowongan', group: 'Server', title: 'Terowongan port (port-forward)',
       summary: 'Sambungkan program di komputer Anda (DBeaver, browser, dll) ke layanan yang hanya terbuka di server, lewat SSH.',
       blocks: [

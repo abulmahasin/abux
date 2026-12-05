@@ -145,6 +145,7 @@ contextBridge.exposeInMainWorld('native', {
     read: (o) => call('cron:read', o),
     save: (o) => call('cron:save', o),
   },
+  demo: { start: () => call('demo:start') },
   tunnels: {
     list: (o) => call('tun:list', o || {}),
     save: (o) => call('tun:save', o),
