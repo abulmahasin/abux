@@ -815,7 +815,7 @@
         ['h', 'Aplikasi macOS tidak mau terbuka'],
         ['p', 'Aplikasi belum ditandatangani Apple. Klik kanan Abux → **Open** → **Open**. Atau jalankan di Terminal:'],
         ['code', 'xattr -cr /Applications/Abux.app', 'Mencabut tanda karantina'],
-        ['p', 'Jika muncul "app is damaged" pada Mac Apple Silicon:'],
+        ['p', 'Jika muncul **"Abux is damaged and can\'t be opened"**, aplikasinya tidak rusak: klik **Cancel** (bukan Move to Trash), jalankan perintah di atas, lalu buka lagi. Bila masih muncul, pada Mac Apple Silicon:'],
         ['code', 'codesign --force --deep --sign - /Applications/Abux.app', 'Tanda tangan ad-hoc lokal'],
         ['h', 'Melaporkan bug'],
         ['p', 'Buka Issues di repo GitHub proyek ini. Sertakan versi Abux dan OS, tetapi **samarkan IP, password, dan kunci** sebelum menempel log.'],

@@ -196,7 +196,7 @@ Karena belum memakai Apple Developer ID, macOS akan menolak saat pertama dibuka.
 xattr -cr /Applications/Abux.app
 ```
 
-Jika muncul "app is damaged" pada Apple Silicon: `codesign --force --deep --sign - /Applications/Abux.app`.
+Jika muncul **"Abux is damaged and can't be opened"** (Apple Silicon, file diunduh lewat browser): aplikasinya tidak rusak. Klik **Cancel** (bukan Move to Trash), jalankan perintah `xattr` di atas, lalu buka lagi. Bila masih muncul: `codesign --force --deep --sign - /Applications/Abux.app`.
 </details>
 
 <details>
