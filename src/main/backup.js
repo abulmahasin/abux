@@ -96,7 +96,7 @@ function applyBackup(store, backup) {
       authType, keyId: authType === 'key' ? h.keyId : null, jumpHostId: null, _jump: typeof h.jumpHostId === 'string' ? h.jumpHostId : null,
       startupCommand: str(h.startupCommand, 2000), color: str(h.color, 20), passwordEnc: null, createdAt: Number(h.createdAt) || Date.now(), updatedAt: Date.now(),
     });
-    importedHostIds.add(h.id);
+    importedHostIds.add(`${str(h.hostname, 255)}:${port}`);
     if (str(h.startupCommand, 2000).trim()) res.withStartup++;
     res.hosts++;
   }
