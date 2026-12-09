@@ -90,10 +90,17 @@ function openExternalSafe(url) {
   } catch (_) { /* abaikan */ }
 }
 
+const RENDERER_URL = require('url').pathToFileURL(path.join(__dirname, '..', 'renderer') + path.sep).href.toLowerCase();
+/** Hanya halaman aplikasi sendiri (berkas lokal di folder renderer) yang boleh memanggil IPC. */
+function trustedSender(event) {
+  try { const f = event && event.senderFrame; return !!f && typeof f.url === 'string' && f.url.toLowerCase().startsWith(RENDERER_URL); } catch (_) { return false; }
+}
+
 /** Semua handler dibungkus agar error sampai ke renderer sebagai pesan yang bersih. */
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_event, ...args) => {
+  ipcMain.handle(channel, async (event, ...args) => {
     try {
+      if (!trustedSender(event)) throw new Error('Permintaan ditolak: sumber tidak tepercaya.');
       return { ok: true, data: await fn(...args) };
     } catch (e) {
       return { ok: false, error: e.message || String(e), code: e.code, kind: e.kind, label: e.label };
@@ -171,8 +178,8 @@ function registerIpc() {
   });
   handle('ssh:test', ({ host, secrets }) => ssh.testConnection(host, secrets));
   handle('ssh:hostkey-answer', ({ promptId, accepted }) => ssh.answerHostKey(promptId, accepted));
-  ipcMain.on('ssh:write', (_e, { sessionId, data }) => ssh.write(sessionId, data));
-  ipcMain.on('ssh:resize', (_e, { sessionId, cols, rows }) => ssh.resize(sessionId, cols, rows));
+  ipcMain.on('ssh:write', (e, { sessionId, data }) => { if (trustedSender(e)) ssh.write(sessionId, data); });
+  ipcMain.on('ssh:resize', (e, { sessionId, cols, rows }) => { if (trustedSender(e)) ssh.resize(sessionId, cols, rows); });
   handle('ssh:close', (sessionId) => ssh.close(sessionId));
 
   // --- deploy ---
@@ -572,6 +579,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
     store = new Store({
       filePath: path.join(app.getPath('userData'), 'abux-data.json'),
       crypto: {

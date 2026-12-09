@@ -174,7 +174,9 @@ function strip(st) {
 function classifyImport(stmt) {
   const t = stmt.replace(/^\s*\/\*[!M]?\d*\s*/, '').replace(/\s*\*\/\s*$/, '');
   const clean = stripNoise(stmt).trim() ? stripNoise(stmt) : t;
-  for (const [re, why] of BLOCKED) if (re.test(clean) || re.test(t)) return { blocked: why };
+  // Isi komentar eksekusi (/*!50000 ... */) ikut dijalankan server, jadi periksa juga versi yang "dibuka"
+  const opened = stripNoise(String(stmt).replace(/\/\*M?!\d*([\s\S]*?)\*\//g, ' $1 ')).replace(/\s+/g, ' ').trim();
+  for (const [re, why] of BLOCKED) if (re.test(clean) || re.test(t) || re.test(opened)) return { blocked: why };
   if (SKIP_DB.test(clean)) return 'skip';
   return 'run';
 }

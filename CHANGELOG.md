@@ -7,6 +7,8 @@ Semua perubahan penting pada Abux dicatat di sini.
 Hasil tinjauan keamanan manual:
 - **Impor cadangan lebih aman:** berkas cadangan dari pihak lain tidak lagi bisa mengubah sumber pembaruan aplikasi (`updateRepo`, `updateAutoCheck` tidak ikut diekspor/diimpor), snippet impor tidak pernah `autoRun`, known host hanya diterima untuk host yang ikut diimpor, dan Abux memperingatkan bila ada host dengan "perintah awal".
 - **Key CI/CD** dipasang di `authorized_keys` dengan batasan `no-port-forwarding,no-agent-forwarding,no-X11-forwarding`.
+- **SQL:** komentar eksekusi MySQL/MariaDB (`/*! ... */`) tidak lagi lolos dari mode hanya-baca, konfirmasi perintah berbahaya, maupun pemblokiran impor (GRANT, DROP DATABASE, INTO OUTFILE, dst.).
+- **Electron:** panggilan IPC hanya diterima dari halaman aplikasi sendiri, pemeriksaan izin perangkat ditolak, dan paket dibangun dengan fuse yang mematikan `RunAsNode`, `NODE_OPTIONS`, dan `--inspect`.
 - Validasi nama repositori pembaruan menolak segmen `.` dan `..`; folder cadangan database dibuat dengan izin 700.
 
 ## 1.6.0

@@ -157,7 +157,7 @@ function stripNoise(sql) {
       out += ' ';
       continue;
     }
-    if ((c === '-' && d === '-') || c === '#') { while (i < n && sql[i] !== '\n') i++; continue; }
+    if ((c === '-' && d === '-' && (sql[i + 2] === undefined || /\s/.test(sql[i + 2]))) || c === '#') { while (i < n && sql[i] !== '\n') i++; continue; }
     if (c === '/' && d === '*') { const e = sql.indexOf('*/', i + 2); i = e === -1 ? n : e + 2; out += ' '; continue; }
     out += c;
     i++;
@@ -189,6 +189,11 @@ function classify(stmt) {
   else if (first === 'grant' || first === 'revoke') danger = 'Perintah ini mengubah hak akses database.';
   else if ((first === 'delete' || first === 'update') && !/\bwhere\b/.test(low)) {
     danger = `${first.toUpperCase()} tanpa WHERE akan mengubah SEMUA baris tabel.`;
+  }
+  // Komentar eksekusi MySQL/MariaDB (/*! ... */, /*M! ... */) tetap dijalankan server padahal tampak seperti komentar.
+  if (/\/\*!|\/\*M!/.test(stmt)) {
+    readOnlyOk = false;
+    danger = danger || 'Perintah berisi komentar eksekusi (/*! ... */) yang tetap dijalankan oleh MySQL/MariaDB. Periksa isinya dulu.';
   }
   return { kind: first, readOnlyOk, danger };
 }

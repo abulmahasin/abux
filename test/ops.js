@@ -494,6 +494,17 @@ esac
       if (upd.REPO_RE) { for (const bad of ['a/..', '../x', './x', 'a/.', 'a', 'a/b/c', '/b']) assert.ok(!ok(bad), bad); for (const good of ['abulmahasin/abux', 'a-b/c_d.e']) assert.ok(ok(good), good); }
     });
 
+    await test('keamanan SQL: komentar eksekusi tidak melewati mode hanya-baca / konfirmasi / blokir impor', async () => {
+      const { classify } = require('../src/main/sql-util');
+      const { classifyImport } = require('../src/main/db-dump');
+      assert.strictEqual(classify('/*!50000 DROP*/ TABLE t').readOnlyOk, false);
+      assert.ok(classify('/*!50000 DROP*/ TABLE t').danger);
+      assert.strictEqual(classify("SELECT 1 /*!50000 INTO OUTFILE '/x' */").readOnlyOk, false);
+      assert.strictEqual(classify('SELECT 1 --1').readOnlyOk, true);
+      for (const q of ['DROP /*!50000 DATABASE */ x', 'GRANT/*!50000 ALL*/ ON *.* TO a', 'CREATE /*!50000 USER */ a', "SELECT 1 /*!50000 INTO OUTFILE '/x'*/", 'LOAD/*!50000 DATA*/ INFILE \'/x\' INTO TABLE t']) assert.ok(classifyImport(q).blocked, q);
+      for (const q of ['/*!40101 SET NAMES utf8mb4 */', '/*!50003 CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x=1 */', "INSERT INTO t VALUES ('GRANT ALL')", 'CREATE TABLE t (id int) /* DROP DATABASE x */']) assert.strictEqual(classifyImport(q), 'run', q);
+    });
+
     ssh.closeAll(); srv.server.close();
   }
 

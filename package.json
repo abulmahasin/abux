@@ -25,6 +25,12 @@
   "build": {
     "appId": "dev.abux.app",
     "productName": "Abux",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
     "files": [
       "src/**/*",
       "package.json",
