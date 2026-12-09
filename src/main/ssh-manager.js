@@ -379,9 +379,12 @@ class SSHManager {
   }
 
   /** Pasang public key ke ~/.ssh/authorized_keys server (idempoten). */
-  async installPublicKey(sessionId, publicKey) {
-    const pub = String(publicKey || '').trim();
-    if (!isValidPublicKey(pub)) throw new AppError('Format public key tidak valid.', 'BAD_PUBKEY');
+  async installPublicKey(sessionId, publicKeyRaw, options = '') {
+    const opts = String(options || '');
+    if (opts && !/^[a-z0-9-]+(,[a-z0-9-]+)*$/.test(opts)) throw new AppError('Opsi authorized_keys tidak valid.', 'BAD_PUBKEY');
+    const rawPub = String(publicKeyRaw || '').trim();
+    if (!isValidPublicKey(rawPub)) throw new AppError('Format public key tidak valid.', 'BAD_PUBKEY');
+    const pub = opts ? `${opts} ${rawPub}` : rawPub;
     const cmd =
       'umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && ' +
       `(grep -qxF '${pub}' ~/.ssh/authorized_keys && echo __EXISTS__ || (printf '%s\\n' '${pub}' >> ~/.ssh/authorized_keys && echo __ADDED__))`;

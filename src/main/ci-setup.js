@@ -37,7 +37,7 @@ async function provisionCi({ ssh, store, github }, o) {
   let knownHosts; let key;
   await step('Verifikasi host key server', async () => { knownHosts = await pinnedKnownHosts({ ssh, store, sessionId: o.sessionId, host }); return 'Cocok dengan sidik jari tepercaya'; });
   await step('Buat kunci khusus CI', async () => { key = keysLib.generate({ type: 'ed25519', comment: `abux-ci-${o.fullName}` }); return key.fingerprint; });
-  await step('Pasang kunci publik di server', async () => { const r = await ssh.installPublicKey(o.sessionId, key.publicKey); return r.added ? 'Ditambahkan ke authorized_keys' : 'Sudah ada'; });
+  await step('Pasang kunci publik di server', async () => { const r = await ssh.installPublicKey(o.sessionId, key.publicKey, 'no-port-forwarding,no-agent-forwarding,no-X11-forwarding'); return r.added ? 'Ditambahkan ke authorized_keys' : 'Sudah ada'; });
   const secrets = { ABUX_SSH_KEY: key.privateKey, ABUX_KNOWN_HOSTS: knownHosts, ABUX_SSH_HOST: host.hostname, ABUX_SSH_USER: host.username, ABUX_SSH_PORT: String(host.port) };
   for (const n of SECRET_NAMES) await step(`Simpan secret ${n}`, async () => { await github.setRepoSecret(o.fullName, n, secrets[n]); return 'Tersimpan terenkripsi di GitHub'; });
   await step('Commit workflow', async () => {

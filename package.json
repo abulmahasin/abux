@@ -1,7 +1,7 @@
 {
   "name": "abux",
   "productName": "Abux",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Abux: klien SSH profesional dengan terminal, SFTP, GitHub, Deploy, dan pengelola database.",
   "main": "src/main/main.js",
   "author": {

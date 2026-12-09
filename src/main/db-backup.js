@@ -230,7 +230,7 @@ class BackupScheduler {
   async _execute(job) {
     const conn = this.store.getDbConnRaw(job.connId);
     if (!conn) throw new BackupError('Koneksi database sudah dihapus. Edit jadwal dan pilih koneksi lain.', 'NO_CONN');
-    fs.mkdirSync(job.folder, { recursive: true });
+    fs.mkdirSync(job.folder, { recursive: true, mode: 0o700 });
     const sessionId = 'bg-' + crypto.randomUUID();
     let dbId = null;
     const target = path.join(job.folder, fileName(job, this.now()));

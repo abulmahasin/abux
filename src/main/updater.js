@@ -17,7 +17,7 @@ function compareVersions(a, b) {
   return 0;
 }
 
-const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REPO_RE = /^(?!\.)(?!.*\/\.{1,2}$)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 
 /** Pilih aset unduhan yang cocok dengan platform/arsitektur. */
 function pickAsset(assets, platform, arch) {
@@ -124,4 +124,4 @@ function installAction(platform, name) {
   return 'reveal';
 }
 
-module.exports = { compareVersions, pickAsset, checkForUpdate, downloadUpdate, installAction, parseDigest, findSum, UpdateError, DEFAULT_REPO, MAX_DOWNLOAD };
+module.exports = { compareVersions, pickAsset, checkForUpdate, downloadUpdate, installAction, parseDigest, findSum, UpdateError, DEFAULT_REPO, MAX_DOWNLOAD, REPO_RE };

@@ -2,6 +2,13 @@
 
 Semua perubahan penting pada Abux dicatat di sini.
 
+## 1.6.1 (keamanan)
+
+Hasil tinjauan keamanan manual:
+- **Impor cadangan lebih aman:** berkas cadangan dari pihak lain tidak lagi bisa mengubah sumber pembaruan aplikasi (`updateRepo`, `updateAutoCheck` tidak ikut diekspor/diimpor), snippet impor tidak pernah `autoRun`, known host hanya diterima untuk host yang ikut diimpor, dan Abux memperingatkan bila ada host dengan "perintah awal".
+- **Key CI/CD** dipasang di `authorized_keys` dengan batasan `no-port-forwarding,no-agent-forwarding,no-X11-forwarding`.
+- Validasi nama repositori pembaruan menolak segmen `.` dan `..`; folder cadangan database dibuat dengan izin 700.
+
 ## 1.6.0
 
 - **Server demo**: tombol "Coba server demo" (layar awal / daftar host kosong) membuat host latihan yang login otomatis. Server SSH mini berjalan hanya di 127.0.0.1 dan **tidak menjalankan perintah sungguhan**: terminal mendukung perintah dasar (`ls`, `cat`, `cd`, `mkdir`, `touch`, `rm`, `echo`, `uptime`, `free`, `df`, ...) dan tab Berkas (SFTP) bekerja pada folder khusus aplikasi yang terkurung. Fitur yang butuh Linux sungguhan (dashboard, Docker, layanan, cron) belum tersedia di demo.

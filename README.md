@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/abulmahasin/abux/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/abulmahasin/abux/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Versi" src="https://img.shields.io/badge/versi-1.6.0-2563eb" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-1.6.1-2563eb" />
   <a href="LICENSE"><img alt="Lisensi MIT" src="https://img.shields.io/badge/lisensi-MIT-22c55e" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-64748b" />
   <img alt="Dibangun dengan Electron" src="https://img.shields.io/badge/Electron-ssh2%20%C2%B7%20xterm.js-475569" />

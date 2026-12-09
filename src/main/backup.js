@@ -15,6 +15,14 @@ const PIPE_KEYS = ['id', 'name', 'hostId', 'cwd', 'steps', 'rollbackSteps', 'cap
  * Bangun cadangan. Rahasia (password, private key, passphrase, token GitHub) TIDAK PERNAH ikut:
  * di-enkripsi dengan kunci OS yang terikat ke mesin ini, jadi tidak berguna di mesin lain.
  */
+/** Pengaturan yang menentukan dari mana aplikasi mengambil pembaruan tidak ikut diekspor atau diimpor. */
+const NON_PORTABLE = ['updateRepo', 'updateAutoCheck'];
+function portableSettings(settings) {
+  const o = { ...(settings || {}) };
+  for (const k of NON_PORTABLE) delete o[k];
+  return o;
+}
+
 function buildBackup(store) {
   const d = store.data;
   return {
@@ -24,7 +32,7 @@ function buildBackup(store) {
       snippets: d.snippets.map((s) => pick(s, ['id', 'name', 'command', 'autoRun'])),
       pipelines: d.pipelines.map((p) => pick(p, PIPE_KEYS)),
       dbConns: (d.dbConns || []).map((c) => pick(c, DB_KEYS)),
-      settings: store.getSettings(),
+      settings: portableSettings(store.getSettings()),
       knownHosts: d.knownHosts,
     },
   };
@@ -72,7 +80,8 @@ function applyBackup(store, backup) {
   const d = store.data;
   const b = backup.data;
   const arr = (x) => (Array.isArray(x) ? x : []);
-  const res = { hosts: 0, snippets: 0, pipelines: 0, dbConns: 0, skipped: 0, settings: false };
+  const res = { hosts: 0, snippets: 0, pipelines: 0, dbConns: 0, skipped: 0, settings: false, withStartup: 0 };
+  const importedHostIds = new Set();
   const str = (v, n = 500) => String(v == null ? '' : v).slice(0, n);
 
   for (const h of arr(b.hosts)) {
@@ -87,6 +96,8 @@ function applyBackup(store, backup) {
       authType, keyId: authType === 'key' ? h.keyId : null, jumpHostId: null, _jump: typeof h.jumpHostId === 'string' ? h.jumpHostId : null,
       startupCommand: str(h.startupCommand, 2000), color: str(h.color, 20), passwordEnc: null, createdAt: Number(h.createdAt) || Date.now(), updatedAt: Date.now(),
     });
+    importedHostIds.add(h.id);
+    if (str(h.startupCommand, 2000).trim()) res.withStartup++;
     res.hosts++;
   }
   for (const h of d.hosts) {
@@ -97,7 +108,7 @@ function applyBackup(store, backup) {
   }
   for (const s of arr(b.snippets)) {
     if (!s || typeof s.id !== 'string' || d.snippets.some((x) => x.id === s.id) || !str(s.name) || !str(s.command, 20000).trim()) { res.skipped++; continue; }
-    d.snippets.push({ id: s.id, name: str(s.name, 120), command: str(s.command, 20000), autoRun: !!s.autoRun });
+    d.snippets.push({ id: s.id, name: str(s.name, 120), command: str(s.command, 20000), autoRun: false }); // tidak pernah otomatis jalan dari berkas impor
     res.snippets++;
   }
   for (const p of arr(b.pipelines)) {
@@ -118,14 +129,14 @@ function applyBackup(store, backup) {
     d.dbConns.push({ id: c.id, name: str(c.name, 80) || 'Database', hostId: c.hostId, dbHost: str(c.dbHost, 255) || '127.0.0.1', dbPort: port, user: str(c.user, 128), database: str(c.database, 128), readOnly: c.readOnly !== false, emptyPassword: !!c.emptyPassword, passwordEnc: null, createdAt: Number(c.createdAt) || Date.now(), updatedAt: Date.now() });
     res.dbConns++;
   }
-  if (b.settings && typeof b.settings === 'object') { store.setSettings({ ...store.getSettings(), ...b.settings }); res.settings = true; }
+  if (b.settings && typeof b.settings === 'object') { store.setSettings({ ...store.getSettings(), ...portableSettings(b.settings) }); res.settings = true; }
   if (b.knownHosts && typeof b.knownHosts === 'object') {
     for (const [id, v] of Object.entries(b.knownHosts)) {
-      if (!d.knownHosts[id] && v && typeof v.fingerprint === 'string' && /^SHA256:[A-Za-z0-9+/]+$/.test(v.fingerprint)) d.knownHosts[id] = { fingerprint: v.fingerprint, addedAt: Number(v.addedAt) || Date.now() };
+      if (importedHostIds.has(id) && !d.knownHosts[id] && v && typeof v.fingerprint === 'string' && /^SHA256:[A-Za-z0-9+/]+$/.test(v.fingerprint)) d.knownHosts[id] = { fingerprint: v.fingerprint, addedAt: Number(v.addedAt) || Date.now() };
     }
   }
   store.save();
   return res;
 }
 
-module.exports = { buildBackup, serialize, parseBackup, applyBackup };
+module.exports = { portableSettings, buildBackup, serialize, parseBackup, applyBackup };

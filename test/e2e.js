@@ -191,6 +191,7 @@ function startServer({ hostKey, execLog }) {
     assert.strictEqual(r.added, true);
     assert.ok(execLog[0].includes('authorized_keys') && execLog[0].includes(k.publicKey));
     await assert.rejects(mgr.installPublicKey('s2', "ssh-ed25519 AAAA'; rm -rf / #"), /tidak valid/);
+    await assert.rejects(mgr.installPublicKey('s2', k.publicKey, "x'; rm -rf / #"), /Opsi/);
   });
 
   await test('sftp: realpath + readdir (folder diurutkan lebih dulu)', async () => {

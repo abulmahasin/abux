@@ -522,7 +522,7 @@
       state.settings = await api.settings.get();
       try { await window.Deploy.reload(); await window.Db.init(); await window.Redis.init(); } catch (_) { /* abaikan */ }
       renderBody();
-      toast(`Diimpor: ${r.hosts} host, ${r.snippets} snippet, ${r.pipelines} pipeline, ${r.dbConns} koneksi DB (${r.skipped} dilewati). Password perlu diisi ulang.`, 'ok');
+      toast(`Diimpor: ${r.hosts} host, ${r.snippets} snippet, ${r.pipelines} pipeline, ${r.dbConns} koneksi DB (${r.skipped} dilewati). Password perlu diisi ulang.${r.withStartup ? ` PERIKSA: ${r.withStartup} host membawa "perintah awal" yang otomatis berjalan saat tersambung; pastikan isinya Anda kenal.` : ''}`, r.withStartup ? 'err' : 'ok');
     } catch (e) { toast(errMsg(e), 'err'); }
   }
   function updateSection() {
